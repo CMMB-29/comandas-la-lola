@@ -11,7 +11,7 @@
 <img src="https://img.shields.io/badge/Docker-listo-2496ED?logo=docker&logoColor=white" alt="Docker">
 </p>
 
-> Proyecto real en producción, desarrollado por **Carlos Mosquera** ([Al Toque Sistemas](https://www.instagram.com/altoquesistemas/)) para un restaurante de comida criolla en Lima.
+> Proyecto real, en producción con datos reales desde octubre de 2026, desarrollado por **Carlos Mosquera** (Al Toque Sistemas) para un restaurante de comida criolla en Lima.
 > Este repositorio es una copia pública del código, sin datos reales del negocio.
 
 Sistema de comandas para un restaurante con menú del día: los **mozos** toman los pedidos desde el celular, la **cocina** los recibe al instante en una pantalla, y la **caja** cobra, controla el efectivo y cierra el día. El administrador ve las ventas y maneja la carta.
