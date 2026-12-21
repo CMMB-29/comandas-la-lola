@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#ff914d">
+    <title>Sin conexión · La Lola</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <style>
+        .sin-red { min-height: 100dvh; display: grid; place-items: center; padding: 24px; text-align: center; }
+        .sin-red img { width: 120px; height: 120px; margin: 0 auto 8px; }
+        .sin-red p { color: var(--tinta-2); max-width: 32ch; margin: 8px auto 20px; }
+    </style>
+</head>
+<body>
+<main class="sin-red">
+    <div>
+        <img src="/img/logo.png" alt="La Lola">
+        <h1 class="titulo">Sin conexión</h1>
+        <p>No se pudo conectar con el sistema. Revisa el Wi-Fi o los datos del celular e inténtalo otra vez.</p>
+        <button class="btn" type="button" onclick="location.reload()">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#rotate-ccw"/></svg>Reintentar</button>
+    </div>
+</main>
+<script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>

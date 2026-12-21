@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${titulo})}"></head>
+<body>
+<!-- Panel TEMPORAL para mozo, cocina y caja. Se reemplazará por las pantallas reales. -->
+<header class="topbar">
+    <span class="marca">
+        <img th:src="@{/img/logo.png}" alt="La Lola Restaurante">
+        <span th:text="${titulo}">Panel</span>
+    </span>
+    <div class="sesion">
+        <span th:text="${usuario}">usuario</span>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit">Salir</button>
+        </form>
+    </div>
+</header>
+<main>
+    <h1>Bienvenido, <span th:text="${usuario}">usuario</span></h1>
+    <div class="card">
+        <p class="ayuda">Este panel es temporal. Aquí irá la pantalla real de este rol.</p>
+    </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Usuarios')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('usuarios')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo">Usuarios</h1>
+            <p class="subtitulo">Cada persona entra con su usuario y ve solo su pantalla.</p>
+        </div>
+    </div>
+
+    <!-- Crear usuario -->
+    <section class="panel">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#user-plus"/></svg></span>
+                Nuevo usuario</h2>
+        </div>
+        <form th:action="@{/admin/usuarios}" th:object="${form}" method="post" novalidate>
+            <div class="rejilla-campos">
+                <div class="campo">
+                    <label for="nombre">Nombre</label>
+                    <input id="nombre" type="text" th:field="*{nombre}" placeholder="Ej. Carlos Pérez">
+                    <div class="err" th:if="${#fields.hasErrors('nombre')}">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#circle-x"/></svg>
+                        <span th:errors="*{nombre}"></span></div>
+                </div>
+                <div class="campo">
+                    <label for="username">Usuario para ingresar</label>
+                    <input id="username" type="text" th:field="*{username}" placeholder="Ej. carlos"
+                           autocomplete="off" autocapitalize="none" spellcheck="false">
+                    <div class="err" th:if="${#fields.hasErrors('username')}">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#circle-x"/></svg>
+                        <span th:errors="*{username}"></span></div>
+                </div>
+                <div class="campo">
+                    <label for="password">Contraseña</label>
+                    <div class="clave">
+                        <input id="password" type="password" th:field="*{password}" autocomplete="new-password"
+                               placeholder="Mínimo 6 caracteres">
+                        <button type="button" data-ver-clave aria-label="Mostrar contraseña">
+                            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#eye"/></svg></button>
+                    </div>
+                    <div class="err" th:if="${#fields.hasErrors('password')}">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#circle-x"/></svg>
+                        <span th:errors="*{password}"></span></div>
+                </div>
+                <div class="campo">
+                    <label for="rol">Qué hace</label>
+                    <select id="rol" th:field="*{rol}">
+                        <option value="">Elige...</option>
+                        <option th:each="r : ${roles}" th:value="${r}"
+                                th:text="${r.name() == 'ADMIN' ? 'Administrador' : (r.name() == 'MOZO' ? 'Mozo' : (r.name() == 'COCINA' ? 'Cocina' : 'Caja'))}">Mozo</option>
+                    </select>
+                    <div class="err" th:if="${#fields.hasErrors('rol')}">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#circle-x"/></svg>
+                        <span th:errors="*{rol}"></span></div>
+                </div>
+            </div>
+            <button class="btn" type="submit">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#user-plus"/></svg>Crear usuario</button>
+        </form>
+    </section>
+
+    <!-- Lista de usuarios -->
+    <section class="panel">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#users"/></svg></span>
+                Equipo</h2>
+            <span class="contador" th:text="${usuarios.?[activo].size()} + ' activos de ' + ${usuarios.size()}">4 activos de 4</span>
+        </div>
+        <ul class="usuarios">
+            <li th:each="u : ${usuarios}" class="usuario" th:classappend="${!u.activo} ? 'inactivo'">
+                <span class="avatar" th:classappend="${'avatar-' + #strings.toLowerCase(u.rol.name())}"
+                      th:text="${#strings.substring(u.nombre, 0, 1)}">C</span>
+                <div class="usuario-datos">
+                    <strong th:text="${u.nombre}">Carlos Pérez</strong>
+                    <small>Ingresa como <b th:text="${u.username}">carlos</b></small>
+                </div>
+                <div class="usuario-acciones">
+                    <span class="tag tag-rol" th:text="${u.rol.name() == 'ADMIN' ? 'Administrador' : (u.rol.name() == 'MOZO' ? 'Mozo' : (u.rol.name() == 'COCINA' ? 'Cocina' : 'Caja'))}">Mozo</span>
+                    <span th:if="${u.username == usuarioActual}" class="tag tag-quedan">Tú</span>
+                    <form th:unless="${u.username == usuarioActual}" method="post"
+                          th:action="@{/admin/usuarios/{id}/activo(id=${u.id})}"
+                          th:attr="data-confirmar=${u.activo} ? ('Desactivar a ' + ${u.nombre} + '. Ya no podrá ingresar al sistema.') : null,
+                                   data-confirmar-accion=${u.activo} ? 'Desactivar' : null">
+                        <button type="submit" class="interruptor" th:classappend="${u.activo} ? 'si' : 'no'"
+                                th:attr="aria-pressed=${u.activo}"
+                                th:text="${u.activo} ? 'Activo' : 'Inactivo'">Activo</button>
+                    </form>
+                    <form method="post" class="en-linea" th:action="@{/admin/usuarios/{id}/password(id=${u.id})}">
+                        <input name="password" type="password" minlength="6" required class="input-clave"
+                               placeholder="Nueva contraseña" autocomplete="new-password"
+                               th:attr="aria-label='Nueva contraseña de ' + ${u.username}">
+                        <button class="btn btn-sec btn-peq" type="submit">
+                            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#key-round"/></svg>Cambiar</button>
+                    </form>
+                </div>
+            </li>
+        </ul>
+    </section>
+</main>
+</body>
+</html>

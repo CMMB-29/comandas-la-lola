@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Respaldo')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('inicio')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <a class="volver" th:href="@{/admin/dashboard}">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg>Inicio</a>
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo">Respaldo</h1>
+            <p class="subtitulo">Una copia de todas las ventas, la carta y los usuarios, por si algo falla.</p>
+        </div>
+    </div>
+
+    <div class="cobro-grid">
+        <!-- Cómo funciona -->
+        <article class="comanda recibo">
+            <div class="comanda-papel">
+                <div class="comanda-cab">
+                    <span class="comanda-titulo">Automático</span>
+                    <span class="tag tag-quedan">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#circle-check"/></svg>Activado</span>
+                </div>
+                <ul class="recibo-filas">
+                    <li><span>Cuándo</span><strong th:text="${horario}">Todos los días a las 23:30</strong></li>
+                    <li><span>Se guardan</span><strong th:text="'Los últimos ' + ${conservar}">Los últimos 14</strong></li>
+                    <li class="fila-carpeta"><span>Carpeta</span><code th:text="${carpeta}">C:\comandas\respaldos</code></li>
+                </ul>
+                <p class="ayuda" style="margin-top:12px">
+                    Para estar tranquilos, descarga uno a la semana y guárdalo fuera de esta computadora
+                    (Google Drive, un USB o tu correo).</p>
+            </div>
+        </article>
+
+        <div>
+            <section class="panel">
+                <div class="panel-cab">
+                    <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#database"/></svg></span>
+                        Hacer un respaldo ahora</h2>
+                </div>
+                <div class="respaldo-acciones">
+                    <a class="btn btn-verde" th:href="@{/admin/respaldo/descargar}" download>
+                        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#download"/></svg>Descargar respaldo</a>
+                    <form th:action="@{/admin/respaldo}" method="post">
+                        <button class="btn btn-sec" type="submit">
+                            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#save"/></svg>Guardar en la carpeta</button>
+                    </form>
+                </div>
+                <p class="ayuda" style="margin:12px 0 0">Es un .zip con un archivo .sql adentro. Tarda unos segundos.</p>
+            </section>
+
+            <section class="panel">
+                <div class="panel-cab">
+                    <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#calendar"/></svg></span>
+                        Respaldos guardados</h2>
+                    <span class="contador" th:unless="${archivos.isEmpty()}" th:text="${archivos.size()}">3</span>
+                </div>
+                <p class="ayuda" th:if="${archivos.isEmpty()}" style="margin:0">
+                    Todavía no hay respaldos. El primero se hará solo esta noche, o puedes guardarlo ahora.</p>
+                <ul class="pagos-lista" th:unless="${archivos.isEmpty()}">
+                    <li th:each="a : ${archivos}">
+                        <span><span class="num" th:text="${#temporals.format(a.fecha, 'dd/MM/yyyy HH:mm')}">13/10/2026 23:30</span><br>
+                            <small style="color:var(--tinta-3)" th:text="${a.nombre} + ' · ' + ${a.tamano}">la-lola-2026-10-13_2330.zip · 84 KB</small></span>
+                        <a class="btn btn-sec btn-peq" th:href="@{/admin/respaldo/archivo/{n}(n=${a.nombre})}" download
+                           style="margin-left:auto" aria-label="Descargar">
+                            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#download"/></svg>Descargar</a>
+                    </li>
+                </ul>
+            </section>
+
+            <details class="panel ayuda-restaurar">
+                <summary><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>¿Cómo se restaura un respaldo?</summary>
+                <ol>
+                    <li>Descomprime el .zip: adentro hay un archivo <b>.sql</b>.</li>
+                    <li>Abre MySQL Workbench y haz doble clic en la base de datos del sistema.</li>
+                    <li><b>File → Open SQL Script</b>, elige el .sql y ejecútalo con el rayo.</li>
+                    <li>Reinicia el sistema. Todo queda como estaba a la hora del respaldo.</li>
+                </ol>
+                <p class="ayuda" style="margin:0">Ojo: restaurar reemplaza todo lo que haya en esa base de datos.</p>
+            </details>
+        </div>
+    </div>
+</main>
+</body>
+</html>

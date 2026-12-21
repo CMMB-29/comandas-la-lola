@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Cocina')}"></head>
+<body class="pantalla-cocina">
+<script>
+    // Tamaño de letra de la cocina (se recuerda en esta tablet). Va arriba para que no "salte" al cargar.
+    try { const k = localStorage.getItem('cocina-letra'); if (k) document.body.style.setProperty('--k', k); } catch (e) { }
+    // Cuántas comandas por fila (Auto, 3, 4 o 5), también se recuerda en esta tablet
+    try { const c = localStorage.getItem('cocina-columnas'); if (c) document.body.dataset.columnas = c; } catch (e) { }
+</script>
+<header th:replace="~{fragments/layout :: appHeader('cocina')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main class="main-ancho">
+    <div class="cabecera-pagina">
+        <h1 class="titulo">Cocina</h1>
+        <div class="en-linea" style="flex-wrap:wrap">
+            <span id="en-vivo" class="en-vivo">Conectando…</span>
+            <div class="letra-cocina" role="group" aria-label="Tamaño de letra">
+                <button type="button" class="btn btn-sonido btn-peq" data-letra="-1" aria-label="Letra más chica">
+                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#minus"/></svg>A</button>
+                <span data-letra-texto>Letra</span>
+                <button type="button" class="btn btn-sonido btn-peq" data-letra="1" aria-label="Letra más grande">
+                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg>A</button>
+            </div>
+            <div class="columnas-cocina" role="group" aria-label="Comandas por fila">
+                <span>Por fila</span>
+                <button type="button" class="btn btn-sonido btn-peq" data-columnas="auto">Auto</button>
+                <button type="button" class="btn btn-sonido btn-peq" data-columnas="3">3</button>
+                <button type="button" class="btn btn-sonido btn-peq" data-columnas="4">4</button>
+                <button type="button" class="btn btn-sonido btn-peq" data-columnas="5">5</button>
+            </div>
+            <button type="button" id="activar-sonido" class="btn btn-sonido btn-peq">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#bell"/></svg><span data-texto>Activar sonido</span></button>
+        </div>
+    </div>
+
+    <div id="zona-tickets" data-vivo>
+        <div th:fragment="lista">
+            <div class="cocina-resumen" th:unless="${tickets.isEmpty()}" style="margin-bottom:20px">
+                <span><strong class="num" th:text="${tickets.size()}">3</strong>
+                    <th:block th:text="${tickets.size() == 1} ? 'pedido en cola' : 'pedidos en cola'">pedidos en cola</th:block></span>
+                <!-- Cuántos van atrasados (se actualiza solo cada pocos segundos) -->
+                <span class="resumen-atencion" data-cuenta="atencion" th:hidden="${tickets.?[atencion].isEmpty()}">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#timer"/></svg>
+                    <strong class="num" th:text="${tickets.?[atencion].size()}">1</strong>
+                    <th:block th:text="'con más de ' + ${minAtencion} + ' min'">con más de 10 min</th:block></span>
+                <span class="resumen-demorado" data-cuenta="demorado" th:hidden="${tickets.?[demorado].isEmpty()}">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#timer"/></svg>
+                    <strong class="num" th:text="${tickets.?[demorado].size()}">1</strong>
+                    <th:block th:text="'con más de ' + ${minDemora} + ' min'">con más de 20 min</th:block></span>
+                <span class="leyenda-tiempo">
+                    <em><i class="punto a-tiempo"></i><th:block th:text="'Menos de ' + ${minAtencion} + ' min'">Menos de 10 min</th:block></em>
+                    <em><i class="punto atencion"></i><th:block th:text="${minAtencion} + '–' + ${minDemora} + ' min'">10–20 min</th:block></em>
+                    <em><i class="punto demorado"></i><th:block th:text="'Más de ' + ${minDemora} + ' min'">Más de 20 min</th:block></em></span>
+            </div>
+
+            <div class="cocina-vacia" th:if="${tickets.isEmpty()}">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chef-hat"/></svg>
+                <strong>Todo al día</strong>
+                <span>Los pedidos nuevos aparecen aquí solos, con sonido.</span>
+            </div>
+
+            <div class="grilla-tickets"
+                 th:attr="data-atencion=${minAtencion},data-demora=${minDemora}">
+                <article th:each="t : ${tickets}" class="comanda ticket" th:attr="data-clave=${t.pedidoId},data-segundos=${t.segundosEspera}"
+                         th:classappend="${t.nivel + (t.paraLlevar ? ' es-llevar' : '')}">
+                    <div class="comanda-papel">
+                        <!-- Barra de tiempo: se llena hasta los 20 min (verde → amarillo → rojo) -->
+                        <div class="ticket-tira"><span class="ticket-barra"
+                            th:style="'width:' + ${t.segundosEspera >= minDemora * 60 ? 100 : t.segundosEspera * 100 / (minDemora * 60)} + '%'"></span></div>
+                        <div class="comanda-cab">
+                            <span class="comanda-titulo" th:text="${t.etiqueta}">Mesa A3</span>
+                            <span class="tag tag-llevar" th:if="${t.paraLlevar}">
+                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>Llevar</span>
+                            <span class="minutos num" title="Tiempo esperando desde que se pidió">
+                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#clock"/></svg>
+                                <span data-minutos th:text="${t.minutos} + ' min'">5 min</span></span>
+                        </div>
+
+                        <!-- Platos iguales van juntos en una sola fila: "3 × Tallarines verdes con milanesa" -->
+                        <th:block th:with="entradas=${t.entradas}, segundos=${t.segundos}, otros=${t.otros}">
+                        <!-- ENTRADAS primero (salen antes) -->
+                        <div class="seccion-cocina" th:unless="${entradas.isEmpty()}">
+                            <h3 class="seccion-titulo"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#soup"/></svg>Entradas</h3>
+                            <ul class="lineas">
+                                <li th:each="g : ${entradas}" class="linea" th:with="d=${g.muestra}"
+                                    th:classappend="${g.entradaHecha} ? 'entrada-hecha'">
+                                    <span class="linea-cant num" th:classappend="${g.cantidad > 1} ? 'varios'" th:text="${g.cantidad}">1</span>
+                                    <div class="linea-desc">
+                                        <p class="linea-plato"><strong th:text="${g.nombreEntrada}">Sopa de la casa</strong></p>
+                                        <div class="linea-llevar" th:if="${g.entradaLlevar or d.editado}">
+                                            <span class="tag-cambio" th:if="${d.editado}">Cambió</span>
+                                            <span class="tag tag-llevar" th:if="${g.entradaLlevar}">Para llevar</span>
+                                        </div>
+                                        <em class="nota" th:if="${d.entrada == null and d.nota != null}">
+                                            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg>
+                                            <th:block th:text="${d.nota}">Sin sal</th:block></em>
+                                    </div>
+                                    <form th:action="@{/cocina/detalles/entrada-lista}" method="post">
+                                        <input type="hidden" name="ids" th:value="${g.idsTexto}">
+                                        <button type="submit" class="btn btn-peq" th:classappend="${g.entradaHecha} ? 'btn-verde' : 'btn-sec'">
+                                            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>
+                                            <th:block th:text="${g.entradaHecha} ? 'Salió' : 'Lista'">Lista</th:block></button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Después los SEGUNDOS y platos -->
+                        <div class="seccion-cocina" th:unless="${segundos.isEmpty()}">
+                            <h3 class="seccion-titulo"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils"/></svg>Segundos</h3>
+                            <ul class="lineas">
+                                <li th:each="g : ${segundos}" class="linea" th:with="d=${g.muestra}"
+                                    th:classappend="${d.estado.name() == 'EN_PREPARACION'} ? 'preparando'">
+                                    <span class="linea-cant num" th:classappend="${g.cantidad > 1} ? 'varios'" th:text="${g.cantidad}">1</span>
+                                    <div th:replace="~{fragments/layout :: platoLinea(${d})}"></div>
+                                    <form th:replace="~{fragments/layout :: botonAvanzarGrupo(${g})}"></form>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Lo demás (adicionales, tápers...) -->
+                        <div class="seccion-cocina" th:unless="${otros.isEmpty()}">
+                            <h3 class="seccion-titulo"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#circle-plus"/></svg>Otros</h3>
+                            <ul class="lineas">
+                                <li th:each="g : ${otros}" class="linea" th:with="d=${g.muestra}"
+                                    th:classappend="${d.estado.name() == 'EN_PREPARACION'} ? 'preparando'">
+                                    <span class="linea-cant num" th:classappend="${g.cantidad > 1} ? 'varios'" th:text="${g.cantidad}">1</span>
+                                    <div th:replace="~{fragments/layout :: platoLinea(${d})}"></div>
+                                    <form th:replace="~{fragments/layout :: botonAvanzarGrupo(${g})}"></form>
+                                </li>
+                            </ul>
+                        </div>
+                        </th:block>
+
+                        <form class="ticket-pie" th:action="@{/cocina/pedido/{id}/listo(id=${t.pedidoId})}" method="post">
+                            <button type="submit" class="btn btn-verde btn-bloque">
+                                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check-check"/></svg>Todo listo</button>
+                        </form>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments/layout :: tiempoReal}"></th:block>
+<script th:inline="javascript">
+    const urlLista = /*[[@{/cocina/kds/lista}]]*/ '/cocina/kds/lista';
+
+    escucharCambios(['/topic/cocina'], (canal, mensaje) => {
+        refrescar('#zona-tickets', urlLista);
+        if (mensaje === 'nuevo') sonarAviso();
+    });
+    // Respaldo por si se pierde algún aviso
+    refrescarCada(60, '#zona-tickets', urlLista);
+
+    // ---- Colores por tiempo de espera ----
+    // Cada ticket trae los segundos que lleva esperando; aquí se siguen contando sin pedirle nada al servidor.
+    // Verde < 10 min, amarillo 10–20 min, rojo 20 min o más (y suena un aviso una sola vez por pedido).
+    const yaAvisados = new Set();
+    let primeraVuelta = true;
+    function revisarTiempos() {
+        const grilla = document.querySelector('.grilla-tickets');
+        if (!grilla) return;
+        const atencion = Number(grilla.dataset.atencion || 10) * 60;
+        const demora = Number(grilla.dataset.demora || 20) * 60;
+        const ahora = performance.now();
+        let cuentaAtencion = 0, cuentaDemora = 0, nuevoRojo = false;
+        grilla.querySelectorAll('.ticket[data-segundos]').forEach(t => {
+            if (t._desde === undefined) t._desde = ahora;
+            const seg = Number(t.dataset.segundos) + (ahora - t._desde) / 1000;
+            const nivel = seg >= demora ? 'demorado' : seg >= atencion ? 'atencion' : 'a-tiempo';
+            if (!t.classList.contains(nivel)) {
+                t.classList.remove('a-tiempo', 'atencion', 'demorado');
+                t.classList.add(nivel);
+            }
+            const min = t.querySelector('[data-minutos]');
+            if (min) min.textContent = Math.floor(seg / 60) + ' min';
+            const barra = t.querySelector('.ticket-barra');
+            if (barra) barra.style.width = Math.min(100, seg / demora * 100) + '%';
+            if (nivel === 'atencion') cuentaAtencion++;
+            if (nivel === 'demorado') {
+                cuentaDemora++;
+                if (!yaAvisados.has(t.dataset.clave)) {
+                    yaAvisados.add(t.dataset.clave);
+                    // Al abrir la pantalla no suena por los que ya estaban en rojo
+                    if (!primeraVuelta) nuevoRojo = true;
+                }
+            }
+        });
+        primeraVuelta = false;
+        // (sin doble corchete seguido: Thymeleaf lo toma como expresión)
+        mostrarCuenta('atencion', cuentaAtencion);
+        mostrarCuenta('demorado', cuentaDemora);
+        if (nuevoRojo) sonarDemora();
+    }
+    function mostrarCuenta(tipo, n) {
+        const caja = document.querySelector('[data-cuenta="' + tipo + '"]');
+        if (!caja) return;
+        caja.hidden = n === 0;
+        caja.querySelector('strong').textContent = n;
+    }
+    setInterval(revisarTiempos, 5000);
+    revisarTiempos();
+    // Cuando llega la lista nueva del servidor, se revisa al toque
+    new MutationObserver(revisarTiempos).observe(document.getElementById('zona-tickets'), { childList: true });
+
+    // ---- Tamaño de letra: A− / A+ (se guarda en esta tablet) ----
+    const TAMANOS = [1, 1.15, 1.3, 1.45, 1.6];
+    const NOMBRES = ['Normal', 'Mediana', 'Grande', 'Muy grande', 'Enorme'];
+    function letraActual() {
+        const k = parseFloat(getComputedStyle(document.body).getPropertyValue('--k')) || 1.3;
+        let i = TAMANOS.findIndex(t => Math.abs(t - k) < 0.01);
+        return i < 0 ? 2 : i;
+    }
+    function ponerLetra(i) {
+        i = Math.max(0, Math.min(TAMANOS.length - 1, i));
+        document.body.style.setProperty('--k', TAMANOS[i]);
+        try { localStorage.setItem('cocina-letra', TAMANOS[i]); } catch (e) { }
+        document.querySelector('[data-letra-texto]').textContent = NOMBRES[i];
+        document.querySelector('[data-letra="-1"]').disabled = i === 0;
+        document.querySelector('[data-letra="1"]').disabled = i === TAMANOS.length - 1;
+    }
+    document.querySelectorAll('[data-letra]').forEach(b =>
+        b.addEventListener('click', () => ponerLetra(letraActual() + Number(b.dataset.letra))));
+    ponerLetra(letraActual());
+
+    // ---- Comandas por fila ----
+    function ponerColumnas(c) {
+        if (c === 'auto') delete document.body.dataset.columnas; else document.body.dataset.columnas = c;
+        try { localStorage.setItem('cocina-columnas', c); } catch (e) { }
+        document.querySelectorAll('[data-columnas]').forEach(b =>
+            b.classList.toggle('activo', b.dataset.columnas === (document.body.dataset.columnas || 'auto')));
+    }
+    document.querySelectorAll('[data-columnas]').forEach(b =>
+        b.addEventListener('click', () => ponerColumnas(b.dataset.columnas)));
+    ponerColumnas(document.body.dataset.columnas || 'auto');
+
+    // Los navegadores solo permiten sonido después de tocar la pantalla
+    document.getElementById('activar-sonido').addEventListener('click', (e) => {
+        const boton = e.currentTarget;
+        boton.classList.add('activo');
+        // El texto va en su propio <span>: el botón también tiene adentro la "onda" del toque
+        boton.querySelector('[data-texto]').textContent = 'Sonido activado';
+        boton.querySelector('use').setAttribute('href', '/img/iconos.svg#bell-ring');
+        setTimeout(sonarAviso, 50);   // prueba: así se oye cuando llega un pedido
+    });
+</script>
+</body>
+</html>

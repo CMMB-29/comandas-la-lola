@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Inicio')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('inicio')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo"><span data-saludo>Hola</span>, <span th:text="${usuarioActual}">admin</span></h1>
+            <p class="subtitulo">Así va el día en La Lola.</p>
+        </div>
+    </div>
+
+    <div class="inicio">
+        <!-- Resumen del día como un recibo -->
+        <article class="comanda recibo">
+            <div class="comanda-papel">
+                <div class="comanda-cab">
+                    <span class="comanda-titulo">Hoy</span>
+                    <span class="recibo-fecha num" th:text="${#temporals.format(#temporals.createNow(), 'dd/MM/yyyy')}">11/10/2026</span>
+                </div>
+                <div class="recibo-grande">
+                    <small>Vendido hoy</small>
+                    <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(ventasHoy.totalVendido, 1, 'NONE', 2, 'POINT')}">S/ 0.00</strong>
+                    <span th:text="${ventasHoy.cantidadPedidos == 1} ? '1 cuenta cobrada' : ${ventasHoy.cantidadPedidos} + ' cuentas cobradas'">0 cuentas cobradas</span>
+                </div>
+                <ul class="recibo-filas">
+                    <li><span>Efectivo</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(ventasHoy.totalEfectivo, 1, 'NONE', 2, 'POINT')}">S/ 0.00</strong></li>
+                    <li th:if="${ventasHoy.totalYape.add(ventasHoy.totalPlin).signum() > 0}"><span>Yape y Plin</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(ventasHoy.totalYape.add(ventasHoy.totalPlin), 1, 'NONE', 2, 'POINT')}">S/ 0.00</strong></li>
+                    <li th:if="${ventasHoy.totalTarjeta.signum() > 0}"><span>Tarjeta</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(ventasHoy.totalTarjeta, 1, 'NONE', 2, 'POINT')}">S/ 0.00</strong></li>
+                    <li><span>Menú en salón</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(precioSalon, 1, 'NONE', 2, 'POINT')}">S/ 15.00</strong></li>
+                    <li><span>Menú para llevar</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(precioLlevar, 1, 'NONE', 2, 'POINT')}">S/ 16.00</strong></li>
+                    <li><span>Platos y bebidas disponibles</span>
+                        <strong class="num" th:text="${productosDisponibles}">0</strong></li>
+                    <li><span>Usuarios activos</span>
+                        <strong class="num" th:text="${usuariosActivos}">1</strong></li>
+                </ul>
+            </div>
+        </article>
+
+        <!-- Accesos -->
+        <section aria-label="Accesos">
+            <div class="accesos">
+                <a class="acceso" th:href="@{/admin/carta}">
+                    <span class="acceso-ic ic-naranja"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#clipboard-list"/></svg></span>
+                    <span><strong>Armar la carta del día</strong>
+                        <span>Qué entradas y segundos hay, cuántos quedan y las presas de cada plato.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/admin/menu-imagen}">
+                    <span class="acceso-ic ic-naranja"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg></span>
+                    <span><strong>Imagen del menú para WhatsApp</strong>
+                        <span>Se arma sola con la carta de hoy y se comparte como PNG.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/mozo/mesas}">
+                    <span class="acceso-ic ic-naranja"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils-crossed"/></svg></span>
+                    <span><strong>Mesas</strong>
+                        <span>Toma pedidos como mozo.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/cocina/kds}">
+                    <span class="acceso-ic ic-verde"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chef-hat"/></svg></span>
+                    <span><strong>Cocina</strong>
+                        <span>Los pedidos llegan al instante, con su tiempo de espera.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/caja}">
+                    <span class="acceso-ic ic-aji"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg></span>
+                    <span><strong>Caja</strong>
+                        <span>Cobra cuentas, divide pagos y calcula el vuelto.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/caja/cierre}">
+                    <span class="acceso-ic ic-aji"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#lock"/></svg></span>
+                    <span><strong>Cierre de caja</strong>
+                        <span>Gastos del día y cuánto efectivo debe haber al cerrar.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/admin/ventas}">
+                    <span class="acceso-ic ic-tinta"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chart-column"/></svg></span>
+                    <span><strong>Reportes de ventas</strong>
+                        <span>Por día, semana o mes, lo más vendido y descarga en Excel.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/admin/usuarios}">
+                    <span class="acceso-ic ic-tinta"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#users"/></svg></span>
+                    <span><strong>Usuarios</strong>
+                        <span>Cuentas para mozos, cocina y caja.</span></span>
+                </a>
+                <a class="acceso" th:href="@{/admin/respaldo}">
+                    <span class="acceso-ic ic-verde"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#database"/></svg></span>
+                    <span><strong>Respaldo</strong>
+                        <span>Copia automática de la base de datos cada noche.</span></span>
+                </a>
+            </div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

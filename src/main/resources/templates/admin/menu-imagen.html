@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Imagen del menú')}"></head>
+<body>
+<!-- Fuentes de la plantilla de Canva (lista, etiquetas y precios) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Didact+Gothic&family=Montserrat:ital,wght@1,800&family=Lilita+One&family=Rubik:ital,wght@1,700&display=swap">
+<header th:replace="~{fragments/layout :: appHeader('carta')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main class="main-ancho">
+    <a class="volver" th:href="@{/admin/carta}">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg>Carta del día</a>
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo">Imagen del menú</h1>
+            <p class="subtitulo">Se arma sola con lo que hay hoy. Corrige lo que quieras y compártela por WhatsApp.</p>
+        </div>
+    </div>
+
+    <div class="menu-imagen">
+        <!-- Textos de la imagen -->
+        <section class="panel menu-editor">
+            <div class="panel-cab">
+                <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg></span>
+                    Lo que sale en la imagen</h2>
+                <button type="button" class="btn btn-sec btn-peq" data-restaurar title="Volver a lo que hay en la carta">
+                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#rotate-ccw"/></svg>Desde la carta</button>
+            </div>
+            <div class="campo">
+                <label for="mi-precio">Precio del menú</label>
+                <div class="input-precio-envoltura" style="max-width:160px">
+                    <input id="mi-precio" type="text" inputmode="decimal" data-campo="precio" th:value="${precioMenu}">
+                </div>
+            </div>
+            <div class="campo">
+                <label for="mi-entradas">Entradas</label>
+                <textarea id="mi-entradas" rows="6" data-campo="entradas" th:text="${textoEntradas}"></textarea>
+            </div>
+            <div class="campo">
+                <label for="mi-segundos">Segundos</label>
+                <textarea id="mi-segundos" rows="9" data-campo="segundos" th:text="${textoSegundos}"></textarea>
+            </div>
+            <div class="campo">
+                <label for="mi-carta">Platos a la carta</label>
+                <textarea id="mi-carta" rows="7" data-campo="carta" th:text="${textoCarta}"></textarea>
+            </div>
+            <div class="campo">
+                <label for="mi-bebidas">Bebidas y adicionales</label>
+                <textarea id="mi-bebidas" rows="7" data-campo="bebidas" th:text="${textoBebidas}"></textarea>
+                <small class="campo-ayuda">Esta lista se recuerda para los próximos días. Si son muchas, salen en dos columnas.</small>
+            </div>
+            <p class="ayuda" style="margin:0">Una línea por plato. Para ponerle precio, escribe <b>= precio</b> al final:
+                <code>Ceviche = 20</code>. Puedes cambiar el texto, por ejemplo <code>Milanesa/Filete/Chuleta con papas fritas</code>.</p>
+            <!-- Lo de la carta, para el botón "Desde la carta" -->
+            <template data-original>
+                <span data-o="precio" th:text="${precioMenu}">15</span>
+                <span data-o="entradas" th:text="${textoEntradas}"></span>
+                <span data-o="segundos" th:text="${textoSegundos}"></span>
+                <span data-o="carta" th:text="${textoCarta}"></span>
+                <span data-o="bebidas" th:text="${textoBebidas}"></span>
+            </template>
+        </section>
+
+        <!-- Vista previa y compartir -->
+        <section class="menu-vista">
+            <div class="menu-acciones">
+                <button type="button" class="btn btn-verde" data-compartir>
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Compartir en WhatsApp</button>
+                <button type="button" class="btn btn-sec" data-descargar>
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#download"/></svg>Descargar PNG</button>
+                <button type="button" class="btn btn-sec" data-copiar>
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check-check"/></svg>Copiar imagen</button>
+            </div>
+            <div class="menu-lienzo">
+                <canvas id="menu-canvas" width="1414" height="2000" aria-label="Imagen del menú del día"></canvas>
+            </div>
+            <p class="ayuda">En el celular, <b>Compartir</b> abre WhatsApp con la imagen lista (chat, grupo o estado).
+                En la PC usa <b>Copiar imagen</b> y pégala en WhatsApp Web con Ctrl + V.</p>
+        </section>
+    </div>
+</main>
+
+<script>
+(function () {
+    'use strict';
+    const canvas = document.getElementById('menu-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = 1414, H = 2000;
+
+    // ---- Colores y medidas tomados de la plantilla de Canva ----
+    const MARRON = '#a15933', PILDORA = '#a09882', NARANJA = '#f9ae67', NARANJA_PRECIO = '#f89c45', TINTA = '#494948';
+    const CARTA = { x0: 142, x1: 1272, y0: 26, y1: 1974 };   // tarjeta blanca tipo estampilla
+    const FUENTE = '"Didact Gothic", "Quicksand", system-ui, sans-serif';
+    const FUENTE_PILDORA = '800 italic 30px "Montserrat", system-ui, sans-serif';
+    const FUENTE_GRANDE = '"Lilita One", "Arial Rounded MT Bold", sans-serif';
+    const FUENTE_PRECIO = 'italic 700 ';   // + tamaño + Rubik
+
+    const logo = new Image();
+    logo.src = '/img/logo.png';
+
+    const campos = {};
+    document.querySelectorAll('[data-campo]').forEach(c => { campos[c.dataset.campo] = c; });
+
+    // Lo escrito se guarda en este navegador (por día), por si se recarga la página
+    const clave = 'menu-imagen-' + new Date().toISOString().slice(0, 10);
+    // Las bebidas casi no cambian: esa lista se recuerda siempre (no solo hoy)
+    const claveBebidas = 'menu-imagen-bebidas';
+    try {
+        const guardado = JSON.parse(localStorage.getItem(clave) || 'null');
+        if (guardado) Object.keys(campos).forEach(k => { if (guardado[k] != null && k !== 'bebidas') campos[k].value = guardado[k]; });
+        const bebidas = localStorage.getItem(claveBebidas);
+        if (bebidas != null && campos.bebidas) campos.bebidas.value = bebidas;
+    } catch (e) { /* sin almacenamiento */ }
+    function guardar() {
+        try {
+            const datos = {};
+            Object.keys(campos).forEach(k => { if (k !== 'bebidas') datos[k] = campos[k].value; });
+            localStorage.setItem(clave, JSON.stringify(datos));
+            if (campos.bebidas) localStorage.setItem(claveBebidas, campos.bebidas.value);
+        } catch (e) { /* sin almacenamiento */ }
+    }
+    /** "20" -> "S/ 20" */
+    const conSoles = p => 'S/ ' + p;
+
+    /** "Ceviche = 20" -> { nombre: "Ceviche", precio: "20" } */
+    function lineas(texto) {
+        return texto.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+            const i = l.lastIndexOf('=');
+            if (i > 0) return { nombre: l.slice(0, i).trim(), precio: l.slice(i + 1).trim().replace(/^S\/\s*/i, '') };
+            return { nombre: l, precio: '' };
+        });
+    }
+
+    // ---- Dibujo ----
+    function fondo() {
+        ctx.fillStyle = MARRON;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(CARTA.x0, CARTA.y0, CARTA.x1 - CARTA.x0, CARTA.y1 - CARTA.y0);
+        // Bordes de estampilla: medios círculos marrones mordiendo el borde blanco
+        ctx.fillStyle = MARRON;
+        const r = 22, paso = 72;
+        for (let x = CARTA.x0 + 60; x < CARTA.x1 - 30; x += paso) {
+            circulo(x, CARTA.y0, r); circulo(x, CARTA.y1, r);
+        }
+        for (let y = CARTA.y0 + 66; y < CARTA.y1 - 30; y += paso) {
+            circulo(CARTA.x0, y, r); circulo(CARTA.x1, y, r);
+        }
+    }
+    function circulo(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+
+    function pildora(texto, cx, y) {
+        ctx.font = FUENTE_PILDORA;
+        const espacio = 6;
+        const ancho = medirEspaciado(texto, espacio) + 56;
+        const alto = 54;
+        ctx.fillStyle = PILDORA;
+        redondeado(cx - ancho / 2, y, ancho, alto, alto / 2);
+        ctx.fillStyle = '#fff';
+        escribirEspaciado(texto, cx - ancho / 2 + 28, y + alto / 2 + 11, espacio);
+        return alto;
+    }
+    function medirEspaciado(t, e) { return [...t].reduce((s, ch) => s + ctx.measureText(ch).width + e, -e); }
+    function escribirEspaciado(t, x, y, e) {
+        ctx.textAlign = 'left';
+        [...t].forEach(ch => { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + e; });
+    }
+    function redondeado(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    /** Escribe un texto que no pase del ancho máximo (si es muy largo, lo achica un poco). */
+    function texto(t, x, y, tam, maximo) {
+        let f = tam;
+        ctx.font = f + 'px ' + FUENTE;
+        while (ctx.measureText(t).width > maximo && f > tam * 0.7) {
+            f -= 1;
+            ctx.font = f + 'px ' + FUENTE;
+        }
+        ctx.fillText(t, x, y);
+        return ctx.measureText(t).width;
+    }
+
+    function dibujar() {
+        const precio = campos.precio.value.trim().replace(/^S\/\s*/i, '');
+        const secciones = [
+            { titulo: 'ENTRADAS', items: lineas(campos.entradas.value), estilo: 'junto' },
+            { titulo: 'SEGUNDOS', items: lineas(campos.segundos.value), estilo: 'junto' },
+            { titulo: 'PLATOS A LA CARTA', items: lineas(campos.carta.value), estilo: 'columna' },
+            { titulo: 'BEBIDAS Y ADICIONALES', items: lineas(campos.bebidas ? campos.bebidas.value : ''), estilo: 'columna' }
+        ].filter(s => s.items.length);
+        // Muchas bebidas: en dos columnas para que entren
+        secciones.forEach(s => { if (s.estilo === 'columna' && s.items.length > 6 && s.titulo.startsWith('BEBIDAS')) s.estilo = 'dos'; });
+
+        fondo();
+
+        // Logo arriba al centro
+        if (logo.complete && logo.naturalWidth) {
+            const lado = 470;
+            ctx.drawImage(logo, W / 2 - lado / 2, 60, lado, lado);
+        }
+        // Precio del menú arriba a la derecha
+        if (precio) {
+            ctx.fillStyle = NARANJA;
+            ctx.textAlign = 'right';
+            ctx.font = '150px ' + FUENTE_GRANDE;
+            ctx.fillText(precio, 1205, 235);
+            const anchoNumero = ctx.measureText(precio).width;
+            ctx.font = '62px ' + FUENTE_GRANDE;
+            ctx.fillText('S/', 1205 - anchoNumero - 10, 235);
+            ctx.textAlign = 'left';
+        }
+
+        // Tamaño de letra: el más grande que entre en la tarjeta (las líneas largas pasan a 2 renglones)
+        const arriba = 545, abajo = CARTA.y1 - 50;
+        const altoPildora = 54, trasPildora = 34, entreSecciones = 46;
+        const izquierda = 205, derecha = 1150;
+        const anchoMax = (s, item) => s.estilo === 'columna'
+            ? derecha - izquierda - 260
+            : derecha - izquierda - (item.precio ? 210 : 0);
+        const armar = t => {
+            ctx.font = t + 'px ' + FUENTE;
+            secciones.forEach(s => s.items.forEach(item => {
+                item.renglones = s.estilo === 'dos' ? [item.nombre] : partir(item.nombre, anchoMax(s, item));
+            }));
+            const renglones = secciones.reduce((n, s) => n + (s.estilo === 'dos'
+                ? Math.ceil(s.items.length / 2)
+                : s.items.reduce((m, it) => m + it.renglones.length, 0)), 0);
+            return secciones.length * (altoPildora + trasPildora) + Math.max(0, secciones.length - 1) * entreSecciones + renglones * t * 1.16;
+        };
+        let tam = 46;
+        while (armar(tam) > abajo - arriba && tam > 24) tam -= 1;
+        // El espacio que sobra se reparte entre las secciones (sin exagerar)
+        const sobra = Math.max(0, (abajo - arriba) - armar(tam));
+        const extra = secciones.length > 1 ? Math.min(70, sobra / (secciones.length - 1)) : 0;
+
+        let y = arriba;
+        secciones.forEach((s, i) => {
+            if (i > 0) y += entreSecciones + extra;
+            y += pildora(s.titulo, W / 2, y) + trasPildora;
+            if (s.estilo === 'dos') {
+                // Dos columnas: nombre a la izquierda y precio a la derecha de cada columna
+                const filas = Math.ceil(s.items.length / 2);
+                const cols = [{ x: izquierda + 10, fin: W / 2 - 30 }, { x: W / 2 + 30, fin: derecha - 10 }];
+                s.items.forEach((item, k) => {
+                    const c = cols[k < filas ? 0 : 1];
+                    const fila = k < filas ? k : k - filas;
+                    const base = y + (fila + 1) * tam * 1.16 - tam * 0.22;
+                    ctx.fillStyle = TINTA;
+                    ctx.textAlign = 'left';
+                    texto(item.nombre, c.x, base, tam, c.fin - c.x - (item.precio ? 150 : 0));
+                    if (item.precio) {
+                        ctx.fillStyle = NARANJA_PRECIO;
+                        ctx.font = FUENTE_PRECIO + Math.round(tam * 0.95) + 'px "Rubik", sans-serif';
+                        ctx.textAlign = 'right';
+                        ctx.fillText(conSoles(item.precio), c.fin, base);
+                        ctx.textAlign = 'left';
+                    }
+                });
+                y += filas * tam * 1.16;
+                return;
+            }
+            s.items.forEach(item => {
+                const x = s.estilo === 'columna' ? izquierda + 45 : izquierda;
+                let ancho = 0;
+                item.renglones.forEach((r, k) => {
+                    y += tam * 1.16;
+                    ctx.fillStyle = TINTA;
+                    ctx.textAlign = 'left';
+                    // el segundo renglón va un poco metido
+                    ancho = texto(r, x + (k > 0 ? 30 : 0), y - tam * 0.22, tam, anchoMax(s, item) - (k > 0 ? 30 : 0)) + (k > 0 ? 30 : 0);
+                });
+                if (!item.precio) return;
+                const base = y - tam * 0.22;
+                ctx.fillStyle = NARANJA_PRECIO;
+                if (s.estilo === 'columna') {
+                    ctx.font = FUENTE_PRECIO + Math.round(tam * 0.95) + 'px "Rubik", sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(conSoles(item.precio), derecha - 60, base);
+                    ctx.textAlign = 'left';
+                } else {
+                    // "S/" chico y el número grande, al lado del nombre (Ceviche  S/ 20)
+                    ctx.font = Math.round(tam * 0.85) + 'px ' + FUENTE_GRANDE;
+                    ctx.fillText('S/', x + ancho + 28, base);
+                    const anchoS = ctx.measureText('S/ ').width;
+                    ctx.font = Math.round(tam * 1.4) + 'px ' + FUENTE_GRANDE;
+                    ctx.fillText(item.precio, x + ancho + 28 + anchoS, base + tam * 0.12);
+                }
+            });
+        });
+    }
+
+    /** Parte un texto en renglones que entren en el ancho (con la fuente ya puesta). */
+    function partir(t, maximo) {
+        if (ctx.measureText(t).width <= maximo) return [t];
+        const palabras = t.split(' ');
+        const renglones = [];
+        let actual = '';
+        palabras.forEach(p => {
+            const prueba = actual ? actual + ' ' + p : p;
+            if (actual && ctx.measureText(prueba).width > (renglones.length ? maximo - 30 : maximo)) {
+                renglones.push(actual);
+                actual = p;
+            } else {
+                actual = prueba;
+            }
+        });
+        if (actual) renglones.push(actual);
+        return renglones;
+    }
+
+    let pendiente = null;
+    function redibujar() {
+        cancelAnimationFrame(pendiente);
+        pendiente = requestAnimationFrame(dibujar);
+    }
+
+    Object.values(campos).forEach(c => c.addEventListener('input', () => { guardar(); redibujar(); }));
+
+    document.querySelector('[data-restaurar]').addEventListener('click', () => {
+        const orig = document.querySelector('[data-original]').content;
+        Object.keys(campos).forEach(k => {
+            const o = orig.querySelector('[data-o="' + k + '"]');
+            if (o) campos[k].value = o.textContent;
+        });
+        try { localStorage.removeItem(clave); localStorage.removeItem(claveBebidas); } catch (e) { /* sin almacenamiento */ }
+        redibujar();
+    });
+
+    // ---- Exportar ----
+    function nombreArchivo() {
+        return 'menu-la-lola-' + new Date().toISOString().slice(0, 10) + '.png';
+    }
+    function comoBlob() {
+        return new Promise(res => canvas.toBlob(res, 'image/png'));
+    }
+    function descargar(blob) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = nombreArchivo();
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }
+
+    document.querySelector('[data-descargar]').addEventListener('click', async () => {
+        dibujar();
+        descargar(await comoBlob());
+    });
+
+    document.querySelector('[data-compartir]').addEventListener('click', async () => {
+        dibujar();
+        const blob = await comoBlob();
+        const archivo = new File([blob], nombreArchivo(), { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+            try {
+                await navigator.share({ files: [archivo], title: 'Menú de hoy · La Lola' });
+            } catch (e) { /* cerró el menú de compartir */ }
+        } else {
+            descargar(blob);
+            if (window.aviso) window.aviso('Este navegador no permite compartir directo: se descargó el PNG para enviarlo por WhatsApp.');
+        }
+    });
+
+    document.querySelector('[data-copiar]').addEventListener('click', async () => {
+        dibujar();
+        try {
+            const blob = await comoBlob();
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            if (window.aviso) window.aviso('Imagen copiada. Pégala en WhatsApp Web con Ctrl + V.');
+        } catch (e) {
+            if (window.aviso) window.aviso('No se pudo copiar aquí. Usa Descargar PNG.', 'error');
+        }
+    });
+
+    // Dibuja cuando están listas las fuentes y el logo
+    logo.onload = redibujar;
+    Promise.all([
+        document.fonts.load('46px "Didact Gothic"'),
+        document.fonts.load('800 italic 30px "Montserrat"'),
+        document.fonts.load('150px "Lilita One"'),
+        document.fonts.load('italic 700 40px "Rubik"')
+    ]).catch(() => null).then(redibujar);
+    dibujar();
+})();
+</script>
+</body>
+</html>

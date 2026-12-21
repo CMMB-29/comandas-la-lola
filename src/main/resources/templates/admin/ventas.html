@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Ventas')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('ventas')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main th:with="total=${r.totalVendido.doubleValue()}, unDia=${r.dias == 1}">
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo">Reportes de ventas</h1>
+            <p class="subtitulo" th:text="${unDia}
+                    ? 'Cuentas cobradas el ' + ${#temporals.format(r.desde, 'dd/MM/yyyy')}
+                    : 'Del ' + ${#temporals.format(r.desde, 'dd/MM/yyyy')} + ' al ' + ${#temporals.format(r.hasta, 'dd/MM/yyyy')} + ' · ' + ${r.dias} + ' días'">
+                Del 01/10/2026 al 13/10/2026 · 13 días</p>
+        </div>
+        <a class="btn btn-verde" th:href="@{/admin/ventas/excel(desde=${r.desde}, hasta=${r.hasta})}" download>
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#file-spreadsheet"/></svg>Descargar Excel</a>
+    </div>
+
+    <!-- Elegir el rango -->
+    <section class="panel filtro-rango">
+        <div class="chips" aria-label="Rangos rápidos">
+            <a th:each="q : ${rangos}" class="chip"
+               th:classappend="${q.desde.equals(r.desde) and q.hasta.equals(r.hasta)} ? 'si'"
+               th:href="@{/admin/ventas(desde=${q.desde}, hasta=${q.hasta})}" th:text="${q.nombre}">Hoy</a>
+        </div>
+        <form th:action="@{/admin/ventas}" method="get" class="rango-form">
+            <a class="btn btn-sec btn-icono" th:if="${unDia}" th:href="@{/admin/ventas(fecha=${r.desde.minusDays(1)})}"
+               aria-label="Día anterior" title="Día anterior">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg></a>
+            <div class="campo">
+                <label for="desde">Desde</label>
+                <input id="desde" type="date" name="desde" th:value="${r.desde}" required>
+            </div>
+            <div class="campo">
+                <label for="hasta">Hasta</label>
+                <input id="hasta" type="date" name="hasta" th:value="${r.hasta}" required>
+            </div>
+            <a class="btn btn-sec btn-icono" th:if="${unDia}" th:href="@{/admin/ventas(fecha=${r.desde.plusDays(1)})}"
+               aria-label="Día siguiente" title="Día siguiente">
+                <svg class="ic" aria-hidden="true" style="rotate:180deg"><use href="/img/iconos.svg#chevron-left"/></svg></a>
+            <button class="btn" type="submit">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#search"/></svg>Ver</button>
+        </form>
+    </section>
+
+    <div class="ventas-arriba">
+        <!-- Total como recibo -->
+        <article class="comanda recibo">
+            <div class="comanda-papel">
+                <div class="recibo-grande">
+                    <small>Total vendido</small>
+                    <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.totalVendido, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong>
+                    <span th:text="${r.cuentas == 1} ? '1 cuenta cobrada' : ${r.cuentas} + ' cuentas cobradas'">0 cuentas cobradas</span>
+                </div>
+                <ul class="recibo-filas">
+                    <li th:if="${r.cuentas > 0}"><span>Ticket promedio</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.ticketPromedio, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong></li>
+                    <li th:if="${!unDia and r.cuentas > 0}"><span>Promedio por día</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.promedioDiario, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong></li>
+                    <li><span>Gastos de caja</span>
+                        <strong class="num" th:text="'− S/ ' + ${#numbers.formatDecimal(r.totalGastos, 1, 'COMMA', 2, 'POINT')}">− S/ 0.00</strong></li>
+                    <li><span><b>Vendido menos gastos</b></span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.neto, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</strong></li>
+                    <li th:if="${!unDia and r.mejorDia != null}"><span>Mejor día</span>
+                        <strong th:text="${r.mejorDia.diaSemana} + ' ' + ${#temporals.format(r.mejorDia.fecha, 'dd/MM')}">Sábado 11/10</strong></li>
+                </ul>
+            </div>
+        </article>
+
+        <!-- Por método de pago -->
+        <section class="panel">
+            <div class="panel-cab">
+                <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#coins"/></svg></span>
+                    Cómo pagaron</h2>
+            </div>
+            <ul class="barras">
+                <li>
+                    <div class="barra-cab">
+                        <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#banknote"/></svg>Efectivo</span>
+                        <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.efectivo, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</span>
+                    </div>
+                    <div class="barra barra-efectivo"><i th:style="'width:' + ${total > 0 ? r.efectivo.doubleValue() * 100 / total : 0} + '%'"></i></div>
+                </li>
+                <li th:if="${r.yape.signum() > 0}">
+                    <div class="barra-cab">
+                        <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Yape</span>
+                        <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.yape, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</span>
+                    </div>
+                    <div class="barra barra-yape"><i th:style="'width:' + ${total > 0 ? r.yape.doubleValue() * 100 / total : 0} + '%'"></i></div>
+                </li>
+                <li th:if="${r.plin.signum() > 0}">
+                    <div class="barra-cab">
+                        <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Plin</span>
+                        <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.plin, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</span>
+                    </div>
+                    <div class="barra barra-plin"><i th:style="'width:' + ${total > 0 ? r.plin.doubleValue() * 100 / total : 0} + '%'"></i></div>
+                </li>
+                <li th:if="${r.tarjeta.signum() > 0}">
+                    <div class="barra-cab">
+                        <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#credit-card"/></svg>Tarjeta</span>
+                        <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(r.tarjeta, 1, 'COMMA', 2, 'POINT')}">S/ 0.00</span>
+                    </div>
+                    <div class="barra barra-tarjeta"><i th:style="'width:' + ${total > 0 ? r.tarjeta.doubleValue() * 100 / total : 0} + '%'"></i></div>
+                </li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Día por día (solo si el rango tiene varios días) -->
+    <section class="panel" th:unless="${unDia}" th:with="maximo=${r.maximoDiario.doubleValue()}">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#calendar"/></svg></span>
+                Día por día</h2>
+        </div>
+        <div style="overflow-x:auto">
+            <table class="tabla tabla-dias">
+                <thead>
+                <tr><th>Día</th><th class="der">Cuentas</th><th>Vendido</th><th class="der">Gastos</th><th>Plato que más salió</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="d : ${r.porDia}" th:classappend="${d.cuentas == 0} ? 'sin-venta'">
+                    <td><a th:href="@{/admin/ventas(fecha=${d.fecha})}">
+                        <span th:text="${d.diaSemana}">Lunes</span>
+                        <small class="num" th:text="${#temporals.format(d.fecha, 'dd/MM')}">06/10</small></a></td>
+                    <td class="der num" th:text="${d.cuentas}">23</td>
+                    <td class="celda-barra">
+                        <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(d.total, 1, 'COMMA', 2, 'POINT')}">S/ 640.00</span>
+                        <div class="barra"><i th:style="'width:' + ${maximo > 0 ? d.total.doubleValue() * 100 / maximo : 0} + '%'"></i></div>
+                    </td>
+                    <td class="der num" th:text="${d.gastos.signum() == 0} ? '—' : 'S/ ' + ${#numbers.formatDecimal(d.gastos, 1, 'COMMA', 2, 'POINT')}">S/ 60.00</td>
+                    <td>
+                        <th:block th:if="${d.platoTop != null}">
+                            <span th:text="${d.platoTop}">Seco de pollo</span>
+                            <small class="cant-plato" th:text="${d.platoTopCantidad} + '×'">14×</small>
+                        </th:block>
+                        <span th:if="${d.platoTop == null}" class="sin-dato">—</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="ventas-abajo" th:classappend="${unDia or r.porDiaSemana.isEmpty()} ? 'una-columna'">
+        <!-- Lo más pedido -->
+        <section class="panel">
+            <div class="panel-cab">
+                <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#flame"/></svg></span>
+                    Lo más pedido</h2>
+                <span class="contador" th:if="${r.masVendidos.size() > 10}">Top 10 · todo en el Excel</span>
+            </div>
+            <div class="comanda-vacia" th:if="${r.masVendidos.isEmpty()}">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#receipt"/></svg>
+                <p th:text="${unDia} ? 'No hay cuentas cobradas ese día.' : 'No hay cuentas cobradas en estas fechas.'">No hay cuentas cobradas ese día.</p>
+            </div>
+            <ol class="ranking" th:unless="${r.masVendidos.isEmpty()}">
+                <li th:each="v, st : ${r.masVendidos}" th:if="${st.index < 10}">
+                    <span><strong th:text="${v.productoNombre}">Menú · Seco de pollo</strong>
+                        <small th:text="${v.cantidadVendida} + ' vendidos'">12 vendidos</small></span>
+                    <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(v.subtotalGenerado, 1, 'COMMA', 2, 'POINT')}">S/ 180.00</span>
+                    <div class="barra"><i th:style="'width:' + ${v.cantidadVendida * 100.0 / r.masVendidos[0].cantidadVendida} + '%'"></i></div>
+                </li>
+            </ol>
+        </section>
+
+        <!-- Qué plato sale más cada día de la semana -->
+        <section class="panel" th:unless="${unDia or r.porDiaSemana.isEmpty()}">
+            <div class="panel-cab">
+                <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils"/></svg></span>
+                    Qué plato sale cada día</h2>
+            </div>
+            <ul class="dias-semana">
+                <li th:each="s : ${r.porDiaSemana}">
+                    <div class="dia-nombre">
+                        <strong th:text="${s.dia}">Lunes</strong>
+                        <small th:text="${s.veces == 1} ? '1 día' : ${s.veces} + ' días'">2 días</small>
+                    </div>
+                    <ol>
+                        <li th:each="p : ${s.top}">
+                            <span th:text="${p.productoNombre}">Seco de pollo</span>
+                            <small class="num" th:text="${p.cantidadVendida} + '×'">18×</small>
+                        </li>
+                    </ol>
+                </li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Gastos del rango -->
+    <section class="panel" th:unless="${r.gastos.isEmpty()}">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#banknote"/></svg></span>
+                Gastos de caja</h2>
+            <span class="contador num" th:text="'S/ ' + ${#numbers.formatDecimal(r.totalGastos, 1, 'COMMA', 2, 'POINT')}">S/ 85.00</span>
+        </div>
+        <ul class="pagos-lista">
+            <li th:each="g : ${r.gastos}">
+                <span><span th:text="${g.descripcion}">Balón de gas</span><br>
+                    <small style="color:var(--tinta-3)" th:text="${#temporals.format(g.fecha, 'dd/MM/yyyy')} + ' · ' + ${g.usuario.nombre}">12/10/2026 · Jorge</small></span>
+                <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(g.monto, 1, 'COMMA', 2, 'POINT')}">S/ 60.00</strong>
+            </li>
+        </ul>
+    </section>
+</main>
+<script>
+    // Si "desde" queda después de "hasta", se acomoda solo
+    (function () {
+        const desde = document.getElementById('desde');
+        const hasta = document.getElementById('hasta');
+        if (!desde || !hasta) return;
+        desde.addEventListener('change', () => { if (hasta.value && desde.value > hasta.value) hasta.value = desde.value; });
+        hasta.addEventListener('change', () => { if (desde.value && hasta.value < desde.value) desde.value = hasta.value; });
+    })();
+</script>
+</body>
+</html>

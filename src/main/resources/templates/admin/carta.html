@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Carta del día')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('carta')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main data-ajax-propio>
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo">Carta del día</h1>
+            <p class="subtitulo">Marca lo que hay hoy y cuántas porciones quedan. El mozo solo verá eso.</p>
+        </div>
+        <a class="btn btn-verde" th:href="@{/admin/menu-imagen}">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Imagen para WhatsApp</a>
+    </div>
+
+    <!-- Nuevo día + precio del menú -->
+    <div class="dia-acciones dia-acciones-fila">
+        <section class="panel">
+            <div class="panel-cab">
+                <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#sun"/></svg></span>
+                    Empezar un nuevo día</h2>
+            </div>
+            <p class="ayuda">Deja entradas y segundos en "No hay" y borra las cantidades y presas de ayer.
+                Después activa solo lo que hay hoy.</p>
+            <form th:action="@{/admin/carta/nuevo-dia}" method="post" style="margin-top:14px"
+                  data-confirmar="Entradas y segundos quedarán en «No hay» y se borrarán las cantidades y presas de ayer."
+                  data-confirmar-accion="Empezar nuevo día">
+                <button class="btn btn-sec" type="submit">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#rotate-ccw"/></svg>Empezar nuevo día</button>
+            </form>
+        </section>
+
+        <section class="panel">
+            <div class="panel-cab">
+                <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils"/></svg></span>
+                    Precio del menú</h2>
+            </div>
+            <form th:action="@{/admin/carta/menu}" method="post">
+                <div class="rejilla-campos">
+                    <div class="campo">
+                        <label for="salon">En salón</label>
+                        <div class="input-precio-envoltura">
+                            <input id="salon" name="salon" type="number" step="0.01" min="0" required class="num"
+                                   th:value="${precioSalon}" inputmode="decimal">
+                        </div>
+                    </div>
+                    <div class="campo">
+                        <label for="llevar">Para llevar</label>
+                        <div class="input-precio-envoltura">
+                            <input id="llevar" name="llevar" type="number" step="0.01" min="0" required class="num"
+                                   th:value="${precioLlevar}" inputmode="decimal">
+                        </div>
+                    </div>
+                    <div class="campo">
+                        <label for="extraDoble">Presa o carne adicional <small>(extra)</small></label>
+                        <div class="input-precio-envoltura">
+                            <input id="extraDoble" name="extraDoble" type="number" step="0.01" min="0" required class="num"
+                                   th:value="${precioExtraDoble}" inputmode="decimal">
+                        </div>
+                    </div>
+                </div>
+                <p class="ayuda" style="margin:6px 0 10px">El extra se suma cuando el cliente pide dos presas (pierna + pecho) o dos carnes (filete + milanesa).</p>
+                <button class="btn" type="submit">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#save"/></svg>Guardar precios</button>
+            </form>
+        </section>
+    </div>
+
+    <!-- Carta pública: los clientes piden por WhatsApp -->
+    <section class="panel carta-publica" id="carta-publica">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg></span>
+                Pedidos desde la carta pública</h2>
+            <span class="tag" th:classappend="${cartaPublica} ? 'tag-si' : 'tag-no'"
+                  th:text="${cartaPublica} ? 'Carta pública activa' : 'Carta pública apagada'">Apagada</span>
+        </div>
+        <!-- Cómo llega un pedido, de un vistazo -->
+        <ol class="cp-flujo" aria-label="Cómo funciona">
+            <li><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>
+                <span><b>El cliente pide</b>desde el link, con lo que marcaste "Hay hoy"</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#bell-ring"/></svg>
+                <span><b>Te llega con sonido</b>a Mesas → Pedidos web por confirmar</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>
+                <span><b>Lo aceptas</b>pasa a "Para llevar" y va a cocina</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#circle-check"/></svg>
+                <span><b>El cliente lo ve</b>en su celular: confirmado o no</span></li>
+        </ol>
+
+        <div class="cp-pasos">
+            <!-- Paso 1 -->
+            <div class="cp-paso" th:classappend="${whatsappPedidos != null and !#strings.isEmpty(whatsappPedidos)} ? 'hecho'">
+                <span class="cp-paso-num" aria-hidden="true">1</span>
+                <div class="cp-paso-cuerpo">
+                    <h3>Tu WhatsApp y el delivery</h3>
+                    <p class="cp-paso-ayuda">El WhatsApp es para que los clientes te escriban si tienen dudas.</p>
+                    <form th:action="@{/admin/carta/whatsapp}" method="post" class="cp-numero">
+                        <div class="cp-campos">
+                            <div>
+                                <label for="cp-whatsapp">WhatsApp del restaurante</label>
+                                <input id="cp-whatsapp" name="numero" type="tel" inputmode="tel" maxlength="20" autocomplete="off"
+                                       placeholder="987 654 321" th:value="${whatsappPedidos}">
+                                <span class="campo-ayuda">Basta con los 9 dígitos (se agrega el +51).</span>
+                            </div>
+                            <div>
+                                <label for="cp-delivery">Costo del delivery</label>
+                                <div class="input-precio-envoltura">
+                                    <input id="cp-delivery" name="delivery" type="number" step="0.01" min="0" class="num" inputmode="decimal"
+                                           th:value="${precioDelivery}">
+                                </div>
+                                <span class="campo-ayuda">0 = delivery gratis.</span>
+                            </div>
+                            <button class="btn btn-sec" type="submit">
+                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#save"/></svg>Guardar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Paso 2 -->
+            <div class="cp-paso" th:classappend="${cartaPublica} ? 'hecho'">
+                <span class="cp-paso-num" aria-hidden="true">2</span>
+                <div class="cp-paso-cuerpo cp-paso-fila">
+                    <div>
+                        <h3>Recibir pedidos</h3>
+                        <p class="cp-paso-ayuda" th:text="${cartaPublica} ? 'Los clientes ya pueden pedir. Apágalo cuando cierres o no puedas atender.' : 'Actívalo cuando quieras que los clientes puedan pedir.'">
+                            Actívalo cuando quieras que los clientes puedan pedir.</p>
+                    </div>
+                    <form th:action="@{/admin/carta/publica}" method="post" class="cp-interruptor">
+                        <button type="submit" class="interruptor" th:classappend="${cartaPublica} ? 'si' : 'no'"
+                                th:attr="aria-pressed=${cartaPublica},aria-label='Recibir pedidos'" th:text="${cartaPublica} ? 'Sí' : 'No'">No</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Paso 3 -->
+            <div class="cp-paso" th:classappend="${!cartaPublica} ? 'bloqueado'">
+                <span class="cp-paso-num" aria-hidden="true">3</span>
+                <div class="cp-paso-cuerpo">
+                    <h3>Comparte el link con tus clientes</h3>
+                    <p class="cp-paso-ayuda" th:unless="${cartaPublica}">Primero activa "Recibir pedidos" (paso 2).</p>
+                    <th:block th:if="${cartaPublica}">
+                        <p class="cp-paso-ayuda">Mándalo por WhatsApp, ponlo en tu estado o en tus redes.</p>
+                        <div class="cp-link">
+                            <code data-link-publico>/carta</code>
+                            <div class="cp-link-botones">
+                                <button type="button" class="btn btn-peq" data-compartir-link>
+                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Compartir</button>
+                                <button type="button" class="btn btn-sec btn-peq" data-copiar-link>
+                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#clipboard-list"/></svg>Copiar</button>
+                                <a class="btn btn-sec btn-peq" th:href="@{/carta}" target="_blank" rel="noopener">
+                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#eye"/></svg>Ver como cliente</a>
+                            </div>
+                        </div>
+                    </th:block>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Agregar un plato o bebida nueva -->
+    <details class="panel nuevo-plato" id="nuevo-plato">
+        <summary>
+            <span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#circle-plus"/></svg></span>
+            <span><strong>Agregar a la carta</strong><small>Un plato, entrada o bebida que todavía no está</small></span>
+            <svg class="ic ic-sm flecha" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg>
+        </summary>
+        <form th:action="@{/admin/carta/producto}" method="post" class="nuevo-plato-form">
+            <div class="campo">
+                <label for="np-categoria">Categoría</label>
+                <select id="np-categoria" name="categoria" required>
+                    <option th:each="s : ${secciones}" th:value="${s.codigo}" th:text="${s.nombre}"
+                            th:selected="${s.codigo == 'SEGUNDO'}">Segundos</option>
+                </select>
+            </div>
+            <div class="campo">
+                <label for="np-nombre">Nombre</label>
+                <input id="np-nombre" name="nombre" type="text" maxlength="80" required placeholder="Ej: Pescado al vapor">
+            </div>
+            <div class="campo">
+                <label for="np-precio">Precio suelto</label>
+                <div class="input-precio-envoltura">
+                    <input id="np-precio" name="precio" type="number" step="0.01" min="0" required class="num"
+                           inputmode="decimal" placeholder="12.00">
+                </div>
+            </div>
+            <label class="check-llevar" style="align-self:end">
+                <input type="checkbox" name="llevaPresa" value="true">
+                <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#drumstick"/></svg>Lleva presa</span>
+            </label>
+            <button class="btn" type="submit">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg>Agregar</button>
+        </form>
+    </details>
+
+    <!-- Buscador y saltos a cada categoría -->
+    <div class="carta-herramientas">
+        <div class="con-icono">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#search"/></svg>
+            <input type="search" placeholder="Buscar un plato o bebida" data-buscar aria-label="Buscar en la carta">
+        </div>
+        <nav class="saltos" aria-label="Ir a una categoría">
+            <a th:each="s : ${secciones}" th:href="'#cat-' + ${s.codigo}" th:text="${s.nombre}">Entradas</a>
+            <a href="#carnes">Carnes</a>
+            <a href="#acompanamientos">Acompañamientos</a>
+        </nav>
+    </div>
+
+    <p class="sin-resultados" data-sin-resultados hidden>No hay nada con ese nombre en la carta.</p>
+
+    <!-- Una sección por categoría -->
+    <section class="panel" th:each="s : ${secciones}" th:id="'cat-' + ${s.codigo}" data-seccion
+             th:with="icono=${s.codigo == 'ENTRADA' ? 'soup' : (s.codigo == 'SEGUNDO' ? 'utensils' : (s.codigo == 'CARTA' ? 'chef-hat' : (s.codigo == 'BEBIDA' ? 'cup-soda' : 'circle-plus')))}">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use th:href="${'/img/iconos.svg#' + icono}" href="/img/iconos.svg#soup"/></svg></span>
+                <span th:text="${s.nombre}">Entradas</span></h2>
+            <span class="contador" th:text="${s.productos.?[disponible].size()} + ' de ' + ${s.productos.size()} + ' hay hoy'">3 de 8 hay hoy</span>
+        </div>
+        <details class="ayuda-plegable">
+            <summary><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>¿Cómo se usa?</summary>
+            <p class="ayuda">Toca el nombre del plato para marcar <strong>Hay hoy</strong> o <strong>No hay</strong>.
+                En <strong>Quedan</strong> pon cuántas porciones hay (se descuentan solas; vacío = sin límite).
+                Precio, recargo en el menú y lo que se elige van en <strong>Precio y opciones</strong>.</p>
+        <p class="ayuda" th:if="${s.codigo == 'ENTRADA' or s.codigo == 'SEGUNDO'}" >
+            En <strong>Quedan</strong> pon cuántas porciones hay; se descuentan solas con cada pedido. Vacío = sin límite.
+            En <strong>En menú</strong> pon lo que se suma al menú con ese plato (ceviche +5 = menú de S/ 20).</p>
+        <p class="ayuda" th:if="${s.codigo == 'SEGUNDO' or s.codigo == 'CARTA'}" >
+            <strong>Presa a elegir</strong>: en platos de pollo (pollo al horno, arroz con pollo…) el mozo elige la presa de cada plato.
+            <strong>Carne a elegir</strong>: en platos como tallarines verdes, donde el cliente escoge la carne.
+            Una milanesa, un filete o una chuleta ya son la carne: déjalos en <strong>No</strong>.
+            Con 3 platos pedidos, el mozo elige 3 veces (una por plato).
+            <th:block th:if="${s.codigo == 'SEGUNDO'}"><strong>Menestra y guarnición</strong>: en Sí solo los platos que se sirven
+            con papas fritas, frejoles, etc. a elegir (milanesa, filete, chuleta, pescado frito…). En No, el mozo no ve esas opciones.</th:block></p>
+
+        </details>
+
+        <ul class="productos productos-tarjetas">
+            <li th:each="p : ${s.productos}" class="producto tarjeta-prod" th:classappend="${!p.disponible} ? 'apagado'"
+                th:attr="data-producto=${p.nombre}">
+                <!-- Tocar la tarjeta: Hay hoy / No hay -->
+                <form method="post" th:action="@{/admin/carta/producto/{id}/disponible(id=${p.id})}" class="tp-hoy-form">
+                    <button type="submit" class="tp-hoy" th:attr="aria-pressed=${p.disponible}"
+                            th:title="${p.disponible} ? 'Tocar para marcar que NO hay' : 'Tocar para marcar que HAY hoy'">
+                        <span class="tp-nombre producto-nombre" th:text="${p.nombreConUnidades}">Tequeños (4 und.)</span>
+                        <span class="tp-estado"><i class="tp-switch" aria-hidden="true"></i>
+                            <th:block th:text="${p.disponible} ? 'Hay hoy' : 'No hay'">Hay hoy</th:block></span>
+                    </button>
+                </form>
+                <div class="tp-info">
+                    <span class="tp-precio num" th:text="'S/ ' + ${#numbers.formatDecimal(p.precio, 1, 'NONE', 2, 'POINT')}">S/ 5.00</span>
+                    <span class="tp-recargo num" th:if="${p.recargoMenu.signum() > 0}"
+                          th:text="'menú +' + ${#numbers.formatDecimal(p.recargoMenu, 1, 'NONE', 2, 'POINT')}">menú +5.00</span>
+                    <span class="tag tag-agotado" th:if="${p.agotado and p.disponible}">Agotado</span>
+                    <span class="tag tag-no" th:if="${!p.enCartaPublica}" title="No se ve en la carta del link">Solo local</span>
+                    <span class="tp-elige" th:if="${p.llevaPresa}" title="Presa a elegir"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#drumstick"/></svg></span>
+                    <span class="tp-elige" th:if="${p.llevaCarne}" title="Carne a elegir"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#beef"/></svg></span>
+                    <span class="tp-elige" th:if="${p.llevaAcompanamiento}" title="Menestra y guarnición"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#soup"/></svg></span>
+                </div>
+                <span class="resumen-presas" th:if="${p.llevaPresa and presasPorProducto.get(p.id) != null}">
+                    <th:block th:each="pp : ${presasPorProducto.get(p.id)}">
+                        <span th:if="${pp.stock != null}" class="presa-pill" th:classappend="${pp.stock == 0} ? 'cero'">
+                            <th:block th:text="${pp.presa.nombre} + ' ' + ${pp.stock}">Pierna 6</th:block>
+                        </span>
+                    </th:block>
+                </span>
+                <!-- Cuántas quedan (lo de todos los días) -->
+                <form method="post" th:action="@{/admin/carta/producto/{id}/stock(id=${p.id})}" class="tp-quedan">
+                    <label th:for="'st-' + ${p.id}">Quedan<small class="tp-comparte" th:if="${p.stockDe != null}"
+                           th:text="' de ' + ${p.stockDe.nombre}"> de Filete</small></label>
+                    <input th:id="'st-' + ${p.id}" name="stock" type="number" min="0" max="9999" placeholder="Sin límite" inputmode="numeric"
+                           class="input-stock num" th:classappend="${p.agotado} ? 'cero'"
+                           th:value="${p.stock}" th:attr="aria-label='Porciones que quedan de ' + ${p.nombre}">
+                    <button class="btn btn-sec btn-guardar" type="submit" aria-label="Guardar cantidad" title="Guardar cantidad">
+                        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg></button>
+                </form>
+                <!-- Lo que casi no cambia: precio, recargo del menú, qué se elige, presas -->
+                <details class="tp-ajustes" th:with="filas=${presasPorProducto.get(p.id)}">
+                    <summary><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg>Precio y opciones</summary>
+                    <div class="tp-ajustes-cuerpo">
+                        <div class="control">
+                            <span>Precio suelto</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/precio(id=${p.id})}">
+                                <div class="input-precio-envoltura">
+                                    <input name="precio" type="number" step="0.01" min="0" required class="input-precio num"
+                                           inputmode="decimal" th:value="${p.precio}" th:attr="aria-label='Precio de ' + ${p.nombre}">
+                                </div>
+                                <button class="btn btn-sec btn-guardar" type="submit" aria-label="Guardar precio" title="Guardar precio">
+                                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg></button>
+                            </form>
+                        </div>
+                        <div class="control" th:if="${s.codigo == 'ENTRADA' or s.codigo == 'SEGUNDO'}">
+                            <span th:text="'En menú: S/ ' + ${#numbers.formatDecimal(precioSalon.add(p.recargoMenu), 1, 'NONE', 2, 'POINT')}">En menú: S/ 15.00</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/recargo(id=${p.id})}">
+                                <div class="input-precio-envoltura input-recargo" title="Lo que se suma al menú con este plato">
+                                    <input name="recargo" type="number" step="0.01" min="0" class="input-precio num"
+                                           inputmode="decimal" th:value="${p.recargoMenu}"
+                                           th:attr="aria-label='Recargo en el menú de ' + ${p.nombre}">
+                                </div>
+                                <button class="btn btn-sec btn-guardar" type="submit" aria-label="Guardar recargo" title="Guardar">
+                                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg></button>
+                            </form>
+                        </div>
+                        <div class="control" th:if="${s.codigo == 'CARTA' or s.codigo == 'BEBIDA' or s.codigo == 'ADICIONAL'}"
+                             title="Si se ve en la carta del link para pedir. En No, solo se vende en el local.">
+                            <span>En la carta web</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/en-carta-publica(id=${p.id})}">
+                                <button type="submit" class="interruptor" th:classappend="${p.enCartaPublica} ? 'si' : 'no'"
+                                        th:attr="aria-pressed=${p.enCartaPublica}"
+                                        th:text="${p.enCartaPublica} ? 'Sí' : 'Solo local'">Sí</button>
+                            </form>
+                        </div>
+                        <div class="control" th:if="${s.codigo == 'SEGUNDO' or s.codigo == 'CARTA'}">
+                            <span>Presa a elegir</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/lleva-presa(id=${p.id})}">
+                                <button type="submit" class="interruptor" th:classappend="${p.llevaPresa} ? 'si' : 'no'"
+                                        th:attr="aria-pressed=${p.llevaPresa}"
+                                        th:text="${p.llevaPresa} ? 'Sí' : 'No'">No</button>
+                            </form>
+                        </div>
+                        <div class="control" th:if="${s.codigo == 'SEGUNDO' or s.codigo == 'CARTA'}">
+                            <span>Carne a elegir</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/lleva-carne(id=${p.id})}">
+                                <button type="submit" class="interruptor" th:classappend="${p.llevaCarne} ? 'si' : 'no'"
+                                        th:attr="aria-pressed=${p.llevaCarne}"
+                                        th:text="${p.llevaCarne} ? 'Sí' : 'No'">No</button>
+                            </form>
+                        </div>
+                        <div class="control" th:if="${(s.codigo == 'SEGUNDO' or s.codigo == 'CARTA') and !p.llevaCarne and !p.llevaPresa}"
+                             title="Ej.: Filete al vapor usa las porciones de Filete; al pedir uno, baja el otro">
+                            <span>Usa las porciones de</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/stock-de(id=${p.id})}">
+                                <select name="fuenteId" th:attr="aria-label='De qué plato descuenta ' + ${p.nombre}">
+                                    <option value="">Las suyas</option>
+                                    <option th:each="sg : ${segundosCarne}" th:if="${sg.id != p.id and sg.stockDe == null}"
+                                            th:value="${sg.id}" th:selected="${p.stockDe != null and p.stockDe.id == sg.id}"
+                                            th:text="${sg.nombre}">Filete</option>
+                                </select>
+                                <button class="btn btn-sec btn-guardar" type="submit" aria-label="Guardar" title="Guardar">
+                                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg></button>
+                            </form>
+                        </div>
+                        <div class="control" th:if="${s.codigo == 'SEGUNDO'}">
+                            <span>Menestra y guarnición</span>
+                            <form method="post" th:action="@{/admin/carta/producto/{id}/lleva-acompanamiento(id=${p.id})}">
+                                <button type="submit" class="interruptor" th:classappend="${p.llevaAcompanamiento} ? 'si' : 'no'"
+                                        th:attr="aria-pressed=${p.llevaAcompanamiento}"
+                                        th:text="${p.llevaAcompanamiento} ? 'Sí' : 'No'">No</button>
+                            </form>
+                        </div>
+                        <form method="post" th:if="${p.unidadesPorcion != null}" class="en-linea tp-unidades"
+                              th:action="@{/admin/carta/producto/{id}/unidades(id=${p.id})}">
+                            <div>
+                                <label th:for="'und-' + ${p.id}">Unidades por porción</label>
+                                <input th:id="'und-' + ${p.id}" name="unidades" type="number" min="1" max="99" required
+                                       data-stepper th:value="${p.unidadesPorcion}">
+                            </div>
+                            <button class="btn btn-sec" type="submit" style="align-self:flex-end">Guardar</button>
+                        </form>
+                        <form th:if="${p.llevaPresa and filas != null}" method="post" class="tp-presas"
+                              th:action="@{/admin/carta/producto/{id}/presas(id=${p.id})}">
+                            <p class="ayuda" style="margin:0 0 10px">Cuántas hay de cada presa para este plato. Vacío = sin límite.</p>
+                            <div class="rejilla-presas">
+                                <label th:each="pp : ${filas}">
+                                    <span th:text="${pp.presa.nombre}">Pierna</span>
+                                    <input type="number" min="0" max="9999" inputmode="numeric" class="num"
+                                           th:name="'presa-' + ${pp.presa.id}" th:value="${pp.stock}" placeholder="—">
+                                </label>
+                            </div>
+                            <button class="btn btn-sec" type="submit" style="margin-top:12px">
+                                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#save"/></svg>Guardar presas</button>
+                        </form>
+                    </div>
+                </details>
+            </li>
+        </ul>
+    </section>
+
+    <!-- Carnes del día -->
+    <section class="panel" id="carnes">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#beef"/></svg></span>
+                Carnes del día</h2>
+        </div>
+        <p class="ayuda" style="margin:-6px 0 14px">Para los segundos con carne a elegir, como tallarines verdes con filete o milanesa.
+            Toca una carne para marcar si hay o no. Cuántas quedan sale del plato de esa carne.</p>
+        <div class="chips">
+            <form th:each="cr : ${carnes}" method="post"
+                  th:action="@{/admin/carta/carne/{id}/disponible(id=${cr.id})}">
+                <button type="submit" class="chip" th:classappend="${cr.disponible} ? 'si' : 'no'"
+                        th:attr="aria-pressed=${cr.disponible}">
+                    <svg class="ic ic-sm" aria-hidden="true"><use th:href="${cr.disponible} ? '/img/iconos.svg#check' : '/img/iconos.svg#x'" href="/img/iconos.svg#check"/></svg>
+                    <th:block th:text="${cr.nombre}">Filete</th:block>
+                    <small class="chip-stock" th:if="${cr.stock != null}"
+                           th:text="${cr.agotado} ? '· agotada' : '· quedan ' + ${cr.stock}">· quedan 8</small>
+                </button>
+            </form>
+        </div>
+        <details class="carne-platos">
+            <summary>Stock de cada carne</summary>
+            <p class="ayuda">Cada carne descuenta del plato que elijas aquí: un tallarín con chuleta, una chuleta adicional
+                o el plato "Chuleta" usan las mismas porciones. Las porciones se ponen en "Quedan" del plato.</p>
+            <form th:each="cr : ${carnes}" method="post" class="carne-plato"
+                  th:action="@{/admin/carta/carne/{id}/plato(id=${cr.id})}">
+                <label th:for="'cp' + ${cr.id}" th:text="${cr.nombre}">Chuleta</label>
+                <select th:id="'cp' + ${cr.id}" name="productoId">
+                    <option value="">Sin límite</option>
+                    <option th:each="sg : ${segundosCarne}" th:value="${sg.id}"
+                            th:selected="${cr.producto != null and cr.producto.id == sg.id}" th:text="${sg.nombre}">Chuleta</option>
+                </select>
+                <button class="btn btn-sec btn-peq" type="submit">Guardar</button>
+            </form>
+        </details>
+        <form th:action="@{/admin/carta/carne}" method="post" class="en-linea" style="margin-top:16px; max-width:420px">
+            <input name="nombre" type="text" maxlength="40" placeholder="Otra carne, ej. Bistec" required
+                   aria-label="Nombre de la nueva carne">
+            <button class="btn btn-sec" type="submit">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg>Agregar</button>
+        </form>
+    </section>
+
+    <!-- Menestras y guarniciones -->
+    <section class="panel" id="acompanamientos">
+        <div class="panel-cab">
+            <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#hand-platter"/></svg></span>
+                Acompañamientos</h2>
+        </div>
+        <h3 style="margin-bottom:10px">Menestras</h3>
+        <div class="chips" style="margin-bottom:18px">
+            <form th:each="a : ${menestras}" method="post"
+                  th:action="@{/admin/carta/acompanamiento/{id}/disponible(id=${a.id})}">
+                <button type="submit" class="chip" th:classappend="${a.disponible} ? 'si' : 'no'"
+                        th:attr="aria-pressed=${a.disponible}">
+                    <svg class="ic ic-sm" aria-hidden="true"><use th:href="${a.disponible} ? '/img/iconos.svg#check' : '/img/iconos.svg#x'" href="/img/iconos.svg#check"/></svg>
+                    <th:block th:text="${a.nombre}">Frejoles</th:block>
+                </button>
+            </form>
+        </div>
+        <h3 style="margin-bottom:10px">Guarniciones</h3>
+        <div class="chips">
+            <form th:each="a : ${guarniciones}" method="post"
+                  th:action="@{/admin/carta/acompanamiento/{id}/disponible(id=${a.id})}">
+                <button type="submit" class="chip" th:classappend="${a.disponible} ? 'si' : 'no'"
+                        th:attr="aria-pressed=${a.disponible}">
+                    <svg class="ic ic-sm" aria-hidden="true"><use th:href="${a.disponible} ? '/img/iconos.svg#check' : '/img/iconos.svg#x'" href="/img/iconos.svg#check"/></svg>
+                    <th:block th:text="${a.nombre}">Papas fritas</th:block>
+                </button>
+            </form>
+        </div>
+    </section>
+</main>
+<script>
+    // Guardar SIN recargar la página: "Hay hoy", presa/carne a elegir, cantidades, precios...
+    // Se envía por detrás y solo se cambia la fila tocada; la pantalla se queda donde estaba (PC y celular).
+    (function () {
+        const main = document.querySelector('main');
+        const indiceFila = li => {
+            const sec = li.closest('section[id]');
+            return sec ? { sec: sec.id, i: [...sec.querySelectorAll('li.producto')].indexOf(li) } : null;
+        };
+        function avisos(doc) {
+            doc.querySelectorAll('.toasts .toast').forEach(t => {
+                const texto = (t.querySelector('.toast-texto') || t).textContent.trim();
+                if (texto && window.aviso) window.aviso(texto, t.classList.contains('toast-error') ? 'error' : 'ok');
+            });
+        }
+        function abiertos(raiz) {
+            return [...raiz.querySelectorAll('details')].map((d, i) => d.open ? (d.id || i) : null).filter(x => x !== null);
+        }
+        function reabrir(raiz, lista) {
+            [...raiz.querySelectorAll('details')].forEach((d, i) => { if (lista.includes(d.id || i)) d.open = true; });
+        }
+        window.addEventListener('submit', async e => {
+            const form = e.target;
+            // Solo formularios de la carta (no el de salir) y si nadie lo detuvo (confirmación, etc.)
+            if (e.defaultPrevented || !main.contains(form) || form.method.toLowerCase() !== 'post') return;
+            e.preventDefault();
+            const datos = new FormData(form);
+            if (e.submitter && e.submitter.name) datos.append(e.submitter.name, e.submitter.value);
+            const li = form.closest('li.producto');
+            const donde = li ? indiceFila(li) : null;
+            const y = window.scrollY;
+            try {
+                const r = await fetch(form.action, { method: 'POST', body: datos, credentials: 'same-origin' });
+                if (!r.ok || !r.url.includes('/admin/carta')) { location.reload(); return; }
+                const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+                const nuevoMain = doc.querySelector('main');
+                if (!nuevoMain) { location.reload(); return; }
+                if (donde) {
+                    // Solo la fila tocada (y el "3 de 8 hay hoy" de su sección)
+                    const secNueva = nuevoMain.querySelector('#' + donde.sec);
+                    const liNuevo = secNueva && secNueva.querySelectorAll('li.producto')[donde.i];
+                    if (liNuevo) {
+                        const abiertosFila = abiertos(li);
+                        li.replaceWith(liNuevo);
+                        reabrir(liNuevo, abiertosFila);
+                        const cont = document.querySelector('#' + donde.sec + ' .contador');
+                        const contNuevo = secNueva.querySelector('.contador');
+                        if (cont && contNuevo) cont.textContent = contNuevo.textContent;
+                        if (window.mejorar) window.mejorar(liNuevo);
+                    } else {
+                        const lista = abiertos(main);
+                        main.innerHTML = nuevoMain.innerHTML;
+                        reabrir(main, lista);
+                        if (window.mejorar) window.mejorar(main);
+                    }
+                } else {
+                    // Otros (precios del menú, carnes, nuevo día, agregar plato): se cambia todo, sin moverse
+                    const lista = abiertos(main);
+                    main.innerHTML = nuevoMain.innerHTML;
+                    reabrir(main, lista);
+                    if (window.mejorar) window.mejorar(main);
+                }
+                window.scrollTo({ top: y, behavior: 'instant' });
+                // Si había algo escrito en "Buscar", se vuelve a filtrar
+                const buscador = document.querySelector('[data-buscar]');
+                if (buscador && buscador.value) buscador.dispatchEvent(new Event('input', { bubbles: true }));
+                avisos(doc);
+            } catch (err) {
+                if (window.aviso) window.aviso('No se pudo guardar. Revisa la conexión.', 'error');
+            } finally {
+                delete form.dataset.enviando;
+                form.querySelectorAll('.cargando').forEach(b => { b.classList.remove('cargando'); b.disabled = false; });
+            }
+        });
+    })();
+
+    // Al marcar "Hay hoy", cambiar cantidades o precios, la página se queda donde estaba (no salta arriba)
+    (function () {
+        const CLAVE = 'carta-posicion';
+        document.addEventListener('submit', () => {
+            try { sessionStorage.setItem(CLAVE, JSON.stringify({ y: window.scrollY, t: Date.now() })); } catch (e) { /* sin almacenamiento */ }
+        }, true);
+        let guardado = null;
+        try {
+            guardado = JSON.parse(sessionStorage.getItem(CLAVE) || 'null');
+            sessionStorage.removeItem(CLAVE);
+        } catch (e) { guardado = null; }
+        if (!guardado || Date.now() - guardado.t > 20000) return;
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        // Sin el "#cat-..." el navegador no salta a la sección
+        if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+        const volver = () => window.scrollTo({ top: guardado.y, behavior: 'instant' });
+        volver();
+        window.addEventListener('load', () => { volver(); requestAnimationFrame(volver); setTimeout(volver, 80); });
+    })();
+</script>
+<script>
+    // Carta pública: muestra el link completo y lo copia
+    (function () {
+        const link = () => location.origin + '/carta';
+        const pintar = () => document.querySelectorAll('[data-link-publico]').forEach(e => {
+            if (e.textContent !== link()) e.textContent = link();
+        });
+        pintar();
+        new MutationObserver(pintar).observe(document.querySelector('main'), { childList: true, subtree: true });
+        document.addEventListener('click', async e => {
+            // Compartir: en el celular abre el menú de compartir; en la compu, WhatsApp
+            if (e.target.closest('[data-compartir-link]')) {
+                const texto = '¡Ya puedes pedir en La Lola desde tu celular! Mira el menú de hoy aquí: ';
+                if (navigator.share) {
+                    try { await navigator.share({ title: 'La Lola · Menú de hoy', text: texto, url: link() }); } catch (err) { /* lo cerró */ }
+                } else {
+                    window.open('https://wa.me/?text=' + encodeURIComponent(texto + link()), '_blank', 'noopener');
+                }
+                return;
+            }
+            const b = e.target.closest('[data-copiar-link]');
+            if (!b) return;
+            try {
+                await navigator.clipboard.writeText(link());
+                if (window.aviso) window.aviso('Link copiado. Pégalo en WhatsApp o en tu estado.', 'ok');
+            } catch (err) {
+                window.prompt('Copia este link:', link());
+            }
+        });
+    })();
+</script>
+</body>
+</html>

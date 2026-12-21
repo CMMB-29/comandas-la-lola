@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<!--
+  Carta pública (sin usuario): el cliente arma su pedido para llevar y lo envía al sistema.
+  Llega a Mesas → "Pedidos web por confirmar"; al aceptarlo pasa a "Para llevar" y va a cocina.
+  El cliente ve aquí mismo si se confirmó.
+-->
+<head th:replace="~{fragments/layout :: head('Menú de hoy')}"></head>
+<body class="pub">
+<!-- Lo usa el script para enviar el pedido. Va AL INICIO: lleva el código de seguridad, que crea la sesión,
+     y eso solo se puede hacer antes de que el servidor empiece a mandar la página (si no, la página se corta). -->
+<form th:if="${activa}" th:action="@{/carta/pedido}" method="post" data-form-enviar data-recargar hidden></form>
+
+<header class="pub-hero">
+    <div class="pub-hero-in">
+        <img class="pub-logo" th:src="@{/img/logo.png}" alt="">
+        <div class="pub-hero-texto">
+            <h1>La Lola</h1>
+            <p th:text="${hoy}">Miércoles 11 de noviembre</p>
+        </div>
+        <a class="pub-wa" th:if="${activa and whatsapp != null and !#strings.isEmpty(whatsapp)}"
+           th:href="'https://wa.me/' + ${whatsapp}" target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg><span>¿Dudas?</span></a>
+    </div>
+    <!-- Cómo pedir: se ilumina el paso en el que va el cliente -->
+    <ol class="pub-pasos" th:if="${activa}" data-pasos data-paso-actual="1" aria-label="Cómo pedir">
+        <li data-n="1"><b>1</b><span>Elige tus platos</span></li>
+        <li data-n="2"><b>2</b><span>Revisa tu pedido</span></li>
+        <li data-n="3"><b>3</b><span>Envíalo y te confirmamos</span></li>
+    </ol>
+</header>
+
+<!-- Carta apagada -->
+<main class="pub-main" th:unless="${activa}">
+    <section class="pub-vacio">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#clock"/></svg>
+        <h2>Por ahora no estamos tomando pedidos por aquí</h2>
+        <p>Vuelve a intentarlo más tarde o acércate al local. ¡Gracias!</p>
+    </section>
+</main>
+
+<th:block th:if="${activa}">
+<!-- Secciones (se marca la que se está viendo) -->
+<nav class="pub-nav" aria-label="Secciones de la carta"
+     th:if="${(o.segundos.isEmpty() ? 0 : 1) + (platosCarta.isEmpty() ? 0 : 1) + (bebidas.isEmpty() and adicionales.isEmpty() ? 0 : 1) > 1}">
+    <div class="pub-nav-in">
+        <a href="#menu" th:if="${!o.segundos.isEmpty()}">Menú del día</a>
+        <a href="#carta" th:if="${!platosCarta.isEmpty()}">A la carta</a>
+        <a href="#bebidas" th:if="${!bebidas.isEmpty() or !adicionales.isEmpty()}">Bebidas y más</a>
+    </div>
+</nav>
+
+<main class="pub-main">
+
+    <!-- Cómo va mi pedido (después de enviarlo) -->
+    <section class="pub-estado" data-estado hidden aria-live="polite">
+        <div class="pub-estado-cab">
+            <span class="pub-estado-ic" aria-hidden="true">
+                <svg class="ic" data-ic="PENDIENTE"><use href="/img/iconos.svg#clock"/></svg>
+                <svg class="ic" data-ic="ACEPTADO"><use href="/img/iconos.svg#circle-check"/></svg>
+                <svg class="ic" data-ic="RECHAZADO"><use href="/img/iconos.svg#triangle-alert"/></svg>
+            </span>
+            <div>
+                <strong data-estado-titulo>Pedido enviado</strong>
+                <span data-estado-detalle></span>
+            </div>
+        </div>
+        <ol class="pub-track" aria-label="Avance de tu pedido">
+            <li data-t="1"><i aria-hidden="true"><svg class="ic"><use href="/img/iconos.svg#check"/></svg></i><span>Enviado</span></li>
+            <li data-t="2"><i aria-hidden="true"><svg class="ic"><use href="/img/iconos.svg#circle-check"/></svg></i><span>Confirmado</span></li>
+            <li data-t="3"><i aria-hidden="true"><svg class="ic"><use href="/img/iconos.svg#chef-hat"/></svg></i><span>Preparando</span></li>
+        </ol>
+        <p class="pub-estado-datos">Código <b class="num" data-estado-codigo>——</b> · Total <b class="num" data-estado-total>S/ 0.00</b></p>
+        <div class="pub-estado-acciones">
+            <a class="btn btn-sec btn-peq" target="_blank" rel="noopener"
+               th:if="${whatsapp != null and !#strings.isEmpty(whatsapp)}" th:href="'https://wa.me/' + ${whatsapp}">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Escríbenos</a>
+            <button type="button" class="btn btn-sec btn-peq" data-estado-cerrar hidden>
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg>Hacer otro pedido</button>
+        </div>
+    </section>
+
+    <!-- Nada publicado hoy -->
+    <section class="pub-vacio" th:if="${o.segundos.isEmpty() and platosCarta.isEmpty() and bebidas.isEmpty() and adicionales.isEmpty()}">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chef-hat"/></svg>
+        <h2>Estamos preparando el menú de hoy</h2>
+        <p>En un ratito lo publicamos. ¡Vuelve pronto!</p>
+    </section>
+
+    <!-- ===== Menú del día (entrada + segundo) ===== -->
+    <section class="pub-sec pub-sec-menu" id="menu" th:if="${!o.segundos.isEmpty()}">
+        <div class="pub-sec-cab">
+            <div>
+                <span class="pub-kicker">Menú del día</span>
+                <h2 th:text="${o.entradas.isEmpty()} ? 'Segundos' : 'Entrada + segundo'">Entrada + segundo</h2>
+            </div>
+            <div class="pub-precio-grande" th:unless="${o.entradas.isEmpty()}">
+                <small>desde</small>
+                <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(o.precioMenuLlevar, 1, 'NONE', 2, 'POINT')}">S/ 16.00</b>
+            </div>
+        </div>
+
+        <th:block th:unless="${o.entradas.isEmpty()}">
+            <h3><span class="pub-h3-num">1</span>Entradas de hoy</h3>
+            <ul class="pub-entradas">
+                <li th:each="p : ${o.entradas}" th:classappend="${p.agotado} ? 'agotado'">
+                    <span th:text="${p.nombreConUnidades}">Sopa de la casa</span>
+                    <small class="pub-extra" th:if="${p.recargoMenu.signum() > 0 and !p.agotado}"
+                           th:text="'+ S/ ' + ${#numbers.formatDecimal(p.recargoMenu, 1, 'NONE', 2, 'POINT')}">+ S/ 5.00</small>
+                    <small class="pub-agotado" th:if="${p.agotado}">Agotado</small>
+                </li>
+            </ul>
+        </th:block>
+
+        <h3><span class="pub-h3-num" th:text="${o.entradas.isEmpty()} ? '1' : '2'">2</span>Toca tu segundo para armar el menú</h3>
+        <ul class="pub-platos">
+            <li th:each="p : ${o.segundos}">
+                <button type="button" class="pub-plato" th:disabled="${p.agotado}"
+                        th:attr="data-elegir-segundo=${p.id},data-en-pedido-id=${p.id}">
+                    <span class="pub-plato-texto">
+                        <span class="pub-plato-nombre" th:text="${p.nombreConUnidades}">Milanesa</span>
+                        <span class="pub-plato-info"
+                              th:text="${p.llevaPresa} ? 'Eliges la presa' : (${p.llevaCarne} ? 'Eliges la carne' : (${p.llevaAcompanamiento} ? 'Con menestra y guarnición a tu gusto' : ''))">Con menestra y guarnición a tu gusto</span>
+                        <span class="pub-plato-precio">
+                            <th:block th:unless="${o.entradas.isEmpty()}">Menú <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(o.precioMenuLlevar.add(p.recargoMenu), 1, 'NONE', 2, 'POINT')}">S/ 16.00</b> · </th:block>solo <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(p.precio, 1, 'NONE', 2, 'POINT')}">S/ 12.00</b>
+                        </span>
+                    </span>
+                    <span class="pub-agotado" th:if="${p.agotado}">Agotado</span>
+                    <span class="pub-plato-mas" th:unless="${p.agotado}" aria-hidden="true">
+                        <svg class="ic"><use href="/img/iconos.svg#plus"/></svg></span>
+                    <span class="pub-en-pedido" data-en-pedido hidden></span>
+                </button>
+            </li>
+        </ul>
+    </section>
+
+    <!-- ===== Platos a la carta ===== -->
+    <section class="pub-sec" id="carta" th:if="${!platosCarta.isEmpty()}">
+        <div class="pub-sec-cab">
+            <div>
+                <span class="pub-kicker">Para antojarse</span>
+                <h2>A la carta</h2>
+            </div>
+        </div>
+        <ul class="pub-platos">
+            <li th:each="p : ${platosCarta}">
+                <button type="button" class="pub-plato" th:disabled="${p.agotado}" data-agregar-carta
+                        th:attr="data-id=${p.id},data-en-pedido-id=${p.id},data-nombre=${p.nombreConUnidades},data-precio=${p.precio},data-presa=${p.llevaPresa},data-carne=${p.llevaCarne},data-presas=${o.presasJson.get(p.id)}">
+                    <span class="pub-plato-texto">
+                        <span class="pub-plato-nombre" th:text="${p.nombreConUnidades}">Lomo saltado</span>
+                        <span class="pub-plato-info" th:text="${p.llevaPresa} ? 'Eliges la presa' : (${p.llevaCarne} ? 'Eliges la carne' : '')"></span>
+                        <span class="pub-plato-precio"><b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(p.precio, 1, 'NONE', 2, 'POINT')}">S/ 20.00</b></span>
+                    </span>
+                    <span class="pub-agotado" th:if="${p.agotado}">Agotado</span>
+                    <span class="pub-plato-mas" th:unless="${p.agotado}" aria-hidden="true">
+                        <svg class="ic"><use href="/img/iconos.svg#plus"/></svg></span>
+                    <span class="pub-en-pedido" data-en-pedido hidden></span>
+                </button>
+            </li>
+        </ul>
+    </section>
+
+    <!-- ===== Bebidas y adicionales ===== -->
+    <section class="pub-sec" id="bebidas" th:if="${!bebidas.isEmpty() or !adicionales.isEmpty()}">
+        <div class="pub-sec-cab">
+            <div>
+                <span class="pub-kicker">Para acompañar</span>
+                <h2 th:text="${bebidas.isEmpty()} ? 'Para agregar' : (${adicionales.isEmpty()} ? 'Bebidas' : 'Bebidas y más')">Bebidas y más</h2>
+            </div>
+        </div>
+        <th:block th:each="grupo, g : ${ {bebidas, adicionales} }" th:unless="${grupo.isEmpty()}">
+        <h3 class="pub-grupo" th:if="${!bebidas.isEmpty() and !adicionales.isEmpty()}">
+            <svg class="ic ic-sm" aria-hidden="true"><use th:href="${g.index == 0} ? '/img/iconos.svg#cup-soda' : '/img/iconos.svg#plus'" href="/img/iconos.svg#cup-soda"/></svg>
+            <th:block th:text="${g.index == 0} ? 'Bebidas' : 'Para agregar'">Bebidas</th:block></h3>
+        <ul class="pub-lista">
+            <li th:each="p : ${grupo}" th:classappend="${p.agotado} ? 'agotado'">
+                <span class="pub-lista-texto">
+                    <span class="pub-nombre" th:text="${p.nombreConUnidades}">Inca Kola 600 ml</span>
+                    <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(p.precio, 1, 'NONE', 2, 'POINT')}">S/ 4.00</b>
+                </span>
+                <small class="pub-agotado" th:if="${p.agotado}">Agotado</small>
+                <span class="pub-contador" th:unless="${p.agotado}"
+                      th:attr="data-contador=${p.id},data-nombre=${p.nombreConUnidades},data-precio=${p.precio}">
+                    <button type="button" data-menos th:attr="aria-label='Quitar un ' + ${p.nombre}">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#minus"/></svg></button>
+                    <output class="num" data-n>0</output>
+                    <button type="button" data-mas th:attr="aria-label='Agregar un ' + ${p.nombre}">
+                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg></button>
+                </span>
+            </li>
+        </ul>
+        </th:block>
+    </section>
+
+    <p class="pub-pie">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>
+        Precios para llevar.<th:block th:if="${precioDelivery.signum() > 0}" th:text="' Delivery: S/ ' + ${#numbers.formatDecimal(precioDelivery, 1, 'NONE', 2, 'POINT')} + '.'"> Delivery: S/ 5.00.</th:block>
+    </p>
+</main>
+
+<!-- Barra de abajo: lo que va pidiendo -->
+<div class="pub-barra" data-barra hidden>
+    <button type="button" class="pub-barra-btn" data-ver-pedido>
+        <span class="pub-barra-bolsa" aria-hidden="true">
+            <svg class="ic"><use href="/img/iconos.svg#shopping-bag"/></svg><b class="num" data-barra-cant>0</b></span>
+        <span class="pub-barra-texto">Ver mi pedido</span>
+        <b class="num" data-barra-total>S/ 0.00</b>
+    </button>
+</div>
+
+<!-- Aviso corto ("Agregado a tu pedido") -->
+<div class="pub-toast" data-toast role="status" aria-live="polite" hidden></div>
+
+<!-- ===== Armar un menú o un plato a la carta ===== -->
+<dialog class="pub-hoja" id="armar" aria-labelledby="armar-titulo"
+        th:attr="data-precio-menu=${o.precioMenuLlevar},data-extra=${o.precioExtraDoble}">
+    <div class="pub-hoja-cab">
+        <h2 id="armar-titulo" data-titulo>Arma tu menú</h2>
+        <button type="button" class="pub-cerrar" data-cerrar aria-label="Cerrar">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg></button>
+    </div>
+    <div class="pub-avance" data-avance aria-live="polite">
+        <span class="pub-avance-texto" data-avance-texto>Paso 1 de 2</span>
+        <span class="pub-avance-barra" aria-hidden="true"><b data-avance-barra></b></span>
+    </div>
+    <div class="pub-hoja-cuerpo" data-cuerpo>
+
+        <fieldset class="pub-paso" data-paso="entrada">
+            <legend><span class="pub-num" data-num>1</span>Elige tu entrada<span class="pub-elegido" data-elegido></span><button type="button" class="pub-cambiar" data-cambiar>Cambiar</button></legend>
+            <div class="pub-ops">
+                <label class="pub-op" th:each="p : ${o.entradas}" th:classappend="${p.agotado} ? 'agotado'">
+                    <input type="radio" name="entrada" th:value="${p.id}" th:disabled="${p.agotado}"
+                           th:attr="data-nombre=${p.nombreConUnidades},data-recargo=${p.recargoMenu}"><th:block th:text="${p.nombreConUnidades}">Sopa</th:block>
+                    <small th:if="${p.recargoMenu.signum() > 0}" th:text="'+ S/ ' + ${#numbers.formatDecimal(p.recargoMenu, 1, 'NONE', 2, 'POINT')}">+ S/ 5</small>
+                    <small th:if="${p.agotado}">· agotado</small>
+                </label>
+                <label class="pub-op pub-op-sin"><input type="radio" name="entrada" value="" data-nombre="">Sin entrada <small>(solo el segundo)</small></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="pub-paso" data-paso="segundo">
+            <legend><span class="pub-num" data-num>2</span>Elige tu segundo<span class="pub-elegido" data-elegido></span><button type="button" class="pub-cambiar" data-cambiar>Cambiar</button></legend>
+            <div class="pub-ops">
+                <label class="pub-op" th:each="p : ${o.segundos}" th:classappend="${p.agotado} ? 'agotado'">
+                    <input type="radio" name="segundo" th:value="${p.id}" th:disabled="${p.agotado}"
+                           th:attr="data-nombre=${p.nombreConUnidades},data-recargo=${p.recargoMenu},data-precio=${p.precio},data-presa=${p.llevaPresa},data-carne=${p.llevaCarne},data-acomp=${p.llevaAcompanamiento},data-carne-extra=${p.carneAdicional},data-presas=${o.presasJson.get(p.id)}"><th:block th:text="${p.nombreConUnidades}">Milanesa</th:block>
+                    <small th:if="${p.recargoMenu.signum() > 0}" th:text="'+ S/ ' + ${#numbers.formatDecimal(p.recargoMenu, 1, 'NONE', 2, 'POINT')}">+ S/ 5</small>
+                    <small th:if="${p.agotado}">· agotado</small>
+                </label>
+            </div>
+        </fieldset>
+
+        <fieldset class="pub-paso" data-paso="presa" hidden>
+            <legend><span class="pub-num" data-num>3</span>¿Qué presa prefieres?<span class="pub-elegido" data-elegido></span><button type="button" class="pub-cambiar" data-cambiar>Cambiar</button></legend>
+            <div class="pub-ops">
+                <label class="pub-op" th:each="pr : ${o.presas}"><input type="radio" name="presa" th:value="${pr.id}" th:attr="data-nombre=${pr.nombre}"><th:block th:text="${pr.nombre}">Pierna</th:block></label>
+            </div>
+            <button type="button" class="btn-doble" data-adicional="presa2">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg><span>Agregar otra presa</span> <small data-extra-texto></small></button>
+            <div class="pub-ops pub-adicional" data-caja="presa2" hidden>
+                <label class="pub-op" th:each="pr : ${o.presas}"><input type="radio" name="presa2" th:value="${pr.id}" th:attr="data-nombre=${pr.nombre}"><th:block th:text="${pr.nombre}">Pecho</th:block></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="pub-paso" data-paso="carne" hidden>
+            <legend><span class="pub-num" data-num>3</span><span data-carne-titulo>¿Con qué carne?</span><span class="pub-elegido" data-elegido></span><button type="button" class="pub-cambiar" data-cambiar>Cambiar</button></legend>
+            <div class="pub-ops" data-carne-principal>
+                <label class="pub-op" th:each="c : ${o.carnes}" th:classappend="${c.agotado} ? 'agotado'"><input type="radio" name="carne" th:value="${c.id}" th:disabled="${c.agotado}" th:attr="data-nombre=${c.nombre}"><th:block th:text="${c.nombre}">Filete</th:block><small th:if="${c.agotado}">· agotado</small></label>
+            </div>
+            <button type="button" class="btn-doble" data-adicional="carne2">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg><span>Agregar carne adicional</span> <small data-extra-texto></small></button>
+            <div class="pub-ops pub-adicional" data-caja="carne2" hidden>
+                <label class="pub-op" th:each="c : ${o.carnes}" th:classappend="${c.agotado} ? 'agotado'"><input type="radio" name="carne2" th:value="${c.id}" th:disabled="${c.agotado}" th:attr="data-nombre=${c.nombre}"><th:block th:text="${c.nombre}">Milanesa</th:block><small th:if="${c.agotado}">· agotado</small></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="pub-paso" data-paso="menestra" hidden>
+            <legend><span class="pub-num" data-num>4</span>Menestra <small>(opcional)</small><span class="pub-elegido" data-elegido></span><button type="button" class="pub-cambiar" data-cambiar>Cambiar</button></legend>
+            <div class="pub-ops">
+                <label class="pub-op" th:each="a : ${o.menestras}"><input type="radio" name="menestra" th:value="${a.id}" th:attr="data-nombre=${a.nombre}"><th:block th:text="${a.nombre}">Frejoles</th:block></label>
+                <label class="pub-op pub-op-sin"><input type="radio" name="menestra" value="" data-nombre="" checked>Sin menestra</label>
+            </div>
+        </fieldset>
+
+        <fieldset class="pub-paso" data-paso="guarnicion" hidden>
+            <legend><span class="pub-num" data-num>5</span>Guarnición <small>(opcional)</small><span class="pub-elegido" data-elegido></span><button type="button" class="pub-cambiar" data-cambiar>Cambiar</button></legend>
+            <div class="pub-ops">
+                <label class="pub-op" th:each="a : ${o.guarniciones}"><input type="radio" name="guarnicion" th:value="${a.id}" th:attr="data-nombre=${a.nombre}"><th:block th:text="${a.nombre}">Papas fritas</th:block></label>
+                <label class="pub-op pub-op-sin"><input type="radio" name="guarnicion" value="" data-nombre="" checked>Sin guarnición</label>
+            </div>
+        </fieldset>
+
+        <div class="pub-listo" data-resumen-caja hidden>
+            <span class="pub-listo-titulo">Así va tu plato</span>
+            <p data-resumen></p>
+        </div>
+        <p class="pub-error" data-error role="alert" hidden></p>
+    </div>
+    <div class="pub-hoja-pie">
+        <span class="pub-contador pub-contador-grande" aria-label="Cantidad">
+            <button type="button" data-armar-menos aria-label="Uno menos"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#minus"/></svg></button>
+            <output class="num" data-armar-cant>1</output>
+            <button type="button" data-armar-mas aria-label="Uno más"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg></button>
+        </span>
+        <button type="button" class="btn pub-agregar" data-agregar>
+            <span>Agregar</span><b class="num" data-armar-total>S/ 0.00</b></button>
+    </div>
+</dialog>
+
+<!-- ===== Mi pedido ===== -->
+<dialog class="pub-hoja" id="mi-pedido" aria-labelledby="pedido-titulo"
+        th:attr="data-costo-envio=${precioDelivery}">
+    <div class="pub-hoja-cab">
+        <h2 id="pedido-titulo">Mi pedido</h2>
+        <button type="button" class="pub-cerrar" data-cerrar aria-label="Cerrar">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg></button>
+    </div>
+    <div class="pub-hoja-cuerpo">
+        <ul class="pub-carrito" data-carrito></ul>
+        <button type="button" class="pub-seguir" data-cerrar>
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg>Agregar algo más</button>
+
+        <h3 class="pub-hoja-sub">¿Cómo lo recibes?</h3>
+        <div class="pub-entrega" role="radiogroup" aria-label="Cómo recibes tu pedido">
+            <label class="pub-entrega-op">
+                <input type="radio" name="entrega" value="recojo" checked>
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>
+                <span><b>Recojo en el local</b><small>Sin costo</small></span>
+            </label>
+            <label class="pub-entrega-op">
+                <input type="radio" name="entrega" value="delivery">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#package"/></svg>
+                <span><b>Delivery</b><small th:text="${precioDelivery.signum() > 0} ? '+ S/ ' + ${#numbers.formatDecimal(precioDelivery, 1, 'NONE', 2, 'POINT')} : 'A tu puerta'">+ S/ 5.00</small></span>
+            </label>
+        </div>
+
+        <h3 class="pub-hoja-sub">Tus datos</h3>
+        <div class="campo">
+            <label for="pub-nombre">Tu nombre</label>
+            <input id="pub-nombre" type="text" maxlength="60" autocomplete="name" placeholder="¿A nombre de quién?" enterkeyhint="next">
+            <span class="pub-campo-error" data-error-de="pub-nombre" hidden></span>
+        </div>
+        <div class="campo">
+            <label for="pub-telefono">Tu celular</label>
+            <input id="pub-telefono" type="tel" inputmode="tel" maxlength="15" autocomplete="tel" placeholder="987 654 321" enterkeyhint="next">
+            <span class="pub-campo-error" data-error-de="pub-telefono" hidden></span>
+            <span class="campo-ayuda">Solo para avisarte sobre tu pedido.</span>
+        </div>
+        <div class="pub-entrega-datos" data-direccion hidden>
+            <div class="campo">
+                <label for="pub-direccion">Dirección de entrega</label>
+                <input id="pub-direccion" type="text" maxlength="150" autocomplete="address-line1" placeholder="Calle, número y una referencia">
+                <span class="pub-campo-error" data-error-de="pub-direccion" hidden></span>
+            </div>
+            <div class="campo">
+                <label for="pub-distrito">Distrito</label>
+                <input id="pub-distrito" type="text" maxlength="60" autocomplete="address-level2" placeholder="Tu distrito">
+                <span class="pub-campo-error" data-error-de="pub-distrito" hidden></span>
+            </div>
+        </div>
+        <div class="campo">
+            <label for="pub-hora">¿Para qué hora? <small>(opcional)</small></label>
+            <input id="pub-hora" type="text" maxlength="30" placeholder="Ej. 1:30 pm">
+            <div class="pub-rapidos" aria-label="Horas rápidas">
+                <button type="button" data-hora="Lo antes posible">Lo antes posible</button>
+                <button type="button" data-hora="En 30 minutos">En 30 min</button>
+                <button type="button" data-hora="En 1 hora">En 1 hora</button>
+            </div>
+        </div>
+        <div class="campo">
+            <label for="pub-nota">¿Algo que debamos saber? <small>(opcional)</small></label>
+            <input id="pub-nota" type="text" maxlength="150" placeholder="Ej. sin cebolla, poco arroz">
+        </div>
+        <!-- Campo trampa contra robots: las personas no lo ven -->
+        <input type="text" name="web" data-trampa tabindex="-1" autocomplete="off" aria-hidden="true" class="pub-trampa">
+
+        <div class="pub-cuenta">
+            <div><span>Platos</span><b class="num" data-subtotal>S/ 0.00</b></div>
+            <div data-fila-delivery hidden><span>Delivery</span><b class="num" data-delivery-monto>S/ 0.00</b></div>
+            <div class="pub-cuenta-total"><span>Total</span><b class="num" data-total>S/ 0.00</b></div>
+        </div>
+        <p class="pub-error" data-error role="alert" hidden></p>
+    </div>
+    <div class="pub-hoja-pie">
+        <button type="button" class="btn btn-verde pub-enviar" data-enviar>
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>
+            <span>Enviar pedido</span><b class="num" data-enviar-total>S/ 0.00</b></button>
+        <p class="pub-hoja-nota">Te confirmamos aquí mismo en unos minutos.</p>
+    </div>
+</dialog>
+
+<script>
+(function () {
+    const GUARDADO = 'la-lola-carrito';
+    const MI_PEDIDO = 'la-lola-mi-pedido';
+    const soles = n => 'S/ ' + n.toFixed(2);
+    const minus = t => (t || '').charAt(0).toLowerCase() + (t || '').slice(1);
+    const num = v => Number(v || 0);
+    const $ = (s, el) => (el || document).querySelector(s);
+    const $$ = (s, el) => [...(el || document).querySelectorAll(s)];
+    const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const escribir = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin guardar */ } };
+    const borrar = k => { try { localStorage.removeItem(k); } catch (e) { /* nada */ } };
+    const suave = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+    // Las hojas se cierran tocando afuera
+    $$('dialog.pub-hoja').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+
+    // ---------- Aviso corto ----------
+    const toast = $('[data-toast]');
+    let toastTimer = null;
+    function avisar(texto) {
+        toast.textContent = texto;
+        toast.hidden = false;
+        toast.classList.remove('sale');
+        void toast.offsetWidth;
+        toast.classList.add('sale');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+    }
+
+    // ---------- Pasos de arriba (1 elige, 2 revisa, 3 envía) ----------
+    const pasos = $('[data-pasos]');
+    function pasoActual(n) {
+        if (!pasos || pasos.dataset.pasoActual === String(n)) return;
+        pasos.dataset.pasoActual = n;
+        // El paso nuevo "salta" para que se note el avance
+        pasos.classList.remove('avanza'); void pasos.offsetWidth; pasos.classList.add('avanza');
+    }
+
+    // ---------- Las tarjetas aparecen suave al bajar (si el celular no pidió menos movimiento) ----------
+    if (suave === 'smooth' && 'IntersectionObserver' in window) {
+        const tarjetas = $$('.pub-sec, .pub-plato, .pub-lista li');
+        document.body.classList.add('pub-anim');
+        const vista = new IntersectionObserver(entradas => entradas.forEach(e => {
+            if (!e.isIntersecting) return;
+            e.target.classList.add('visto');
+            vista.unobserve(e.target);
+        }), { rootMargin: '0px 0px -8% 0px' });
+        tarjetas.forEach((t, i) => { t.style.setProperty('--i', i % 6); vista.observe(t); });
+    }
+
+    // ---------- El pedido (se guarda en este celular por si recarga la página) ----------
+    let items = [];
+    try { items = JSON.parse(leer(GUARDADO) || '[]'); } catch (e) { items = []; }
+    if (!Array.isArray(items)) items = [];
+    items = items.filter(i => i && i.datos);   // lo guardado por una versión anterior no se puede enviar
+    // Bebidas o adicionales que ya no están en la carta web (p. ej. pasaron a "solo local")
+    items = items.filter(i => i.datos.tipo !== 'SUELTO' || $('[data-contador="' + i.datos.productoId + '"]'));
+    function guardar() { escribir(GUARDADO, JSON.stringify(items)); }
+    function agregar(clave, texto, precio, cant, datos) {
+        const ya = items.find(i => i.clave === clave);
+        if (ya) ya.cant = Math.min(20, ya.cant + cant); else items.push({ clave, texto, precio, cant, datos });
+        cambio(true);
+    }
+    const barra = $('[data-barra]');
+    function cambio(animar) {
+        items = items.filter(i => i.cant > 0);
+        guardar();
+        const cant = items.reduce((a, i) => a + i.cant, 0);
+        const total = items.reduce((a, i) => a + i.cant * i.precio, 0);
+        barra.hidden = cant === 0;
+        document.body.classList.toggle('con-barra', cant > 0);
+        $('[data-barra-cant]').textContent = cant;
+        $('[data-barra-total]').textContent = soles(total);
+        if (animar) { barra.classList.remove('salta'); void barra.offsetWidth; barra.classList.add('salta'); }
+        if (!panel || panel.hidden || panel.dataset.tipo === 'RECHAZADO') pasoActual(cant ? 2 : 1);
+        // Contadores de bebidas
+        $$('[data-contador]').forEach(c => {
+            const it = items.find(i => i.clave === 'b' + c.dataset.contador);
+            c.querySelector('[data-n]').textContent = it ? it.cant : 0;
+            c.classList.toggle('con', !!it);
+        });
+        // "2 en tu pedido" en cada plato
+        $$('[data-en-pedido-id]').forEach(b => {
+            const n = items.filter(i => i.datos.tipo !== 'SUELTO' && String(i.datos.productoId) === b.dataset.enPedidoId)
+                .reduce((a, i) => a + i.cant, 0);
+            const marca = b.querySelector('[data-en-pedido]');
+            marca.hidden = !n;
+            marca.textContent = n ? n + ' en tu pedido' : '';
+            b.classList.toggle('en-pedido', n > 0);
+        });
+        pintarCarrito();
+    }
+
+    // ---------- Bebidas y adicionales: contador directo ----------
+    $$('[data-contador]').forEach(c => {
+        const clave = 'b' + c.dataset.contador;
+        c.querySelector('[data-mas]').addEventListener('click', () => {
+            agregar(clave, c.dataset.nombre, num(c.dataset.precio), 1, { tipo: 'SUELTO', productoId: c.dataset.contador });
+        });
+        c.querySelector('[data-menos]').addEventListener('click', () => {
+            const it = items.find(i => i.clave === clave);
+            if (it) { it.cant--; cambio(); }
+        });
+    });
+
+    // ---------- Secciones: se marca la que se está viendo ----------
+    const enlaces = $$('.pub-nav a');
+    if (enlaces.length && 'IntersectionObserver' in window) {
+        const marcar = id => enlaces.forEach(a => a.classList.toggle('activo', a.getAttribute('href') === '#' + id));
+        const obs = new IntersectionObserver(entradas => {
+            entradas.filter(e => e.isIntersecting).forEach(e => marcar(e.target.id));
+        }, { rootMargin: '-45% 0px -50% 0px' });
+        enlaces.forEach(a => { const s = $(a.getAttribute('href')); if (s) obs.observe(s); });
+        marcar(enlaces[0].getAttribute('href').slice(1));
+    }
+
+    // ---------- Armar un menú o un plato a la carta ----------
+    const dlg = document.getElementById('armar');
+    const cuerpo = $('[data-cuerpo]', dlg);
+    const precioMenu = num(dlg.dataset.precioMenu), extra = num(dlg.dataset.extra);
+    $$('[data-extra-texto]', dlg).forEach(s => { s.textContent = extra ? '(+' + soles(extra) + ')' : ''; });
+    const paso = n => $('[data-paso="' + n + '"]', dlg);
+    const elegido = n => $('input[name="' + n + '"]:checked', dlg);
+    const ORDEN = ['entrada', 'segundo', 'presa', 'carne', 'menestra', 'guarnicion'];
+    let modo = 'menu', plato = null, cant = 1;
+
+    function limpiar() {
+        $$('input[type=radio]', dlg).forEach(r => { r.checked = false; });
+        $$('input[name=menestra][value=""], input[name=guarnicion][value=""]', dlg).forEach(r => { r.checked = true; });
+        $$('[data-caja]', dlg).forEach(c => { c.hidden = true; });
+        $$('[data-adicional]', dlg).forEach(b => b.classList.remove('activo'));
+        $$('.pub-paso', dlg).forEach(p => p.classList.remove('falta', 'plegado'));
+        tocados.clear();
+        plegados.clear();
+        cant = 1;
+        $('[data-error]', dlg).hidden = true;
+    }
+    const pide = (p, k) => !!p && p[k] === 'true';
+    // Lo que pide el plato (presa, carne, acompañamiento, carne adicional)
+    function opcionesDelPlato(p) {
+        const presa = pide(p, 'presa'), carne = pide(p, 'carne');
+        const carneExtra = pide(p, 'carneExtra'), acomp = pide(p, 'acomp');
+        paso('presa').hidden = !presa;
+        paso('carne').hidden = !(carne || carneExtra);
+        $('[data-carne-principal]', dlg).hidden = !carne;
+        $('[data-carne-titulo]', dlg).textContent = carne ? '¿Con qué carne?' : '¿Le agregas carne?';
+        paso('menestra').hidden = !acomp;
+        paso('guarnicion').hidden = !acomp;
+        // Presas que se acabaron hoy
+        let quedan = {};
+        try { quedan = p && p.presas ? JSON.parse(p.presas) : {}; } catch (e) { quedan = {}; }
+        $$('input[name=presa], input[name=presa2]', dlg).forEach(r => {
+            const agotada = quedan[r.value] === 0;
+            r.disabled = agotada;
+            r.closest('.pub-op').classList.toggle('agotado', agotada);
+            if (agotada) r.checked = false;
+        });
+        if (!presa) cerrarAdicional('presa2');
+        if (!(carne || carneExtra)) cerrarAdicional('carne2');
+        numerar();
+    }
+    function cerrarAdicional(n) {
+        const caja = $('[data-caja="' + n + '"]', dlg);
+        caja.hidden = true;
+        caja.querySelectorAll('input').forEach(r => { r.checked = false; });
+        $('[data-adicional="' + n + '"]', dlg).classList.remove('activo');
+    }
+    $$('[data-adicional]', dlg).forEach(b => b.addEventListener('click', () => {
+        const n = b.dataset.adicional, caja = $('[data-caja="' + n + '"]', dlg);
+        if (caja.hidden) { caja.hidden = false; b.classList.add('activo'); } else cerrarAdicional(n);
+        resumen();
+    }));
+
+    // Pasos numerados 1, 2, 3... (solo los que se ven) y con ✓ cuando ya están
+    const visibles = () => ORDEN.map(paso).filter(p => !p.hidden);
+    function numerar() { visibles().forEach((p, i) => { $('[data-num]', p).textContent = i + 1; }); }
+    function completo(nombre) {
+        const abierto = n => !$('[data-caja="' + n + '"]', dlg).hidden;
+        const p = modo === 'menu' ? (elegido('segundo') || {}).dataset : plato;
+        switch (nombre) {
+            case 'entrada': return !!elegido('entrada');
+            case 'segundo': return !!elegido('segundo');
+            case 'presa': return !!elegido('presa') && (!abierto('presa2') || !!elegido('presa2'));
+            case 'carne': return (!pide(p, 'carne') || !!elegido('carne')) && (!abierto('carne2') || !!elegido('carne2'));
+            default: return true;
+        }
+    }
+    function marcarPasos() {
+        visibles().forEach(p => {
+            const ok = completo(p.dataset.paso);
+            p.classList.toggle('ok', ok);
+            if (ok) p.classList.remove('falta');
+        });
+        plegar();
+    }
+
+    // Lo ya elegido se pliega en una línea ("✓ Entrada · Sopa de la casa · Cambiar") para ver solo lo que falta
+    const tocados = new Set(), plegados = new Set();
+    const CON_ADICIONAL = ['presa', 'carne'];   // se pliegan al pasar al siguiente (por si agrega otra presa o carne)
+    function textoElegido(n) {
+        const r = elegido(n);
+        const extraDe = k => { const x = elegido(k); return !$('[data-caja="' + k + '"]', dlg).hidden && x ? x.dataset.nombre : ''; };
+        switch (n) {
+            case 'entrada': return r ? (r.value ? r.dataset.nombre : 'Sin entrada') : '';
+            case 'presa': return r ? r.dataset.nombre + (extraDe('presa2') ? ' + ' + extraDe('presa2') : '') : '';
+            case 'carne': {
+                const base = r && !$('[data-carne-principal]', dlg).hidden ? r.dataset.nombre : '';
+                const extra = extraDe('carne2');
+                return base ? base + (extra ? ' + ' + extra : '') : (extra ? extra + ' adicional' : 'Sin carne adicional');
+            }
+            case 'menestra': return r && r.value ? r.dataset.nombre : 'Sin menestra';
+            case 'guarnicion': return r && r.value ? r.dataset.nombre : 'Sin guarnición';
+            default: return r ? r.dataset.nombre : '';
+        }
+    }
+    function plegar() {
+        visibles().forEach(p => {
+            const n = p.dataset.paso, si = plegados.has(n) && completo(n);
+            p.classList.toggle('plegado', si);
+            $('[data-elegido]', p).textContent = si ? textoElegido(n) : '';
+        });
+        avance();
+    }
+    // "Paso 2 de 3": solo cuenta lo obligatorio (entrada, segundo, presa, carne a elegir)
+    function avance() {
+        const obligatorios = visibles().filter(p => ['entrada', 'segundo', 'presa'].includes(p.dataset.paso)
+            || (p.dataset.paso === 'carne' && !$('[data-carne-principal]', dlg).hidden));
+        const hechos = obligatorios.filter(p => completo(p.dataset.paso)).length;
+        const total = obligatorios.length;
+        const listo = hechos >= total;
+        $('[data-avance-texto]', dlg).textContent = listo ? '¡Listo! Revisa y agrégalo' : 'Paso ' + (hechos + 1) + ' de ' + total;
+        $('[data-avance-barra]', dlg).style.width = (total ? hechos / total * 100 : 100) + '%';
+        $('[data-avance]', dlg).classList.toggle('listo', listo);
+    }
+    // Tocar un paso plegado (o "Cambiar") lo vuelve a abrir
+    dlg.addEventListener('click', e => {
+        const leyenda = e.target.closest('.pub-paso.plegado legend');
+        if (!leyenda) return;
+        const p = leyenda.parentElement;
+        plegados.delete(p.dataset.paso);
+        plegar();
+        p.scrollIntoView({ behavior: suave, block: 'nearest' });
+    });
+
+    function abrir(m, datosPlato) {
+        modo = m; plato = datosPlato || null;
+        limpiar();
+        paso('entrada').hidden = m !== 'menu' || !$('input[name=entrada]:not([value=""])', dlg);
+        paso('segundo').hidden = m !== 'menu';
+        if (m === 'menu' && paso('entrada').hidden) $('input[name=entrada][value=""]', dlg).checked = true;
+        $('[data-titulo]', dlg).textContent = m === 'menu' ? 'Arma tu menú' : plato.nombre;
+        opcionesDelPlato(m === 'menu' ? null : plato);
+        resumen();
+        dlg.showModal();
+        cuerpo.scrollTop = 0;
+    }
+    // Tocar un segundo: abre el menú con ese segundo ya elegido
+    $$('[data-elegir-segundo]').forEach(b => b.addEventListener('click', () => {
+        abrir('menu');
+        const r = $('input[name=segundo][value="' + b.dataset.elegirSegundo + '"]', dlg);
+        if (r && !r.disabled) {
+            r.checked = true;
+            opcionesDelPlato(r.dataset);
+            tocados.add('segundo');
+            plegados.add('segundo');   // ya lo eligió en la carta: se ve plegado, con "Cambiar"
+        }
+        resumen();
+    }));
+    $$('[data-agregar-carta]').forEach(b => b.addEventListener('click', () => abrir('carta', Object.assign({}, b.dataset))));
+    dlg.addEventListener('change', e => {
+        if (e.target.name === 'segundo') opcionesDelPlato(e.target.dataset);
+        const actual = e.target.closest('.pub-paso');
+        if (actual) {
+            const n = actual.dataset.paso;
+            tocados.add(n);
+            // Se pliega lo de antes; este paso también, salvo si puede agregar otra presa o carne
+            tocados.forEach(t => { if (t !== n || !CON_ADICIONAL.includes(n)) plegados.add(t); });
+        }
+        resumen();
+        // Baja solo al siguiente paso que falta
+        if (!actual || !['entrada', 'segundo', 'presa', 'carne'].includes(actual.dataset.paso)) return;
+        if (!completo(actual.dataset.paso)) return;
+        const lista = visibles();
+        const siguiente = lista.slice(lista.indexOf(actual) + 1).find(p => !completo(p.dataset.paso))
+            || lista.slice(lista.indexOf(actual) + 1)[0] || $('[data-resumen-caja]', dlg);
+        if (siguiente && !siguiente.hidden) setTimeout(() => siguiente.scrollIntoView({ behavior: suave, block: 'start' }), 120);
+    });
+    $('[data-armar-mas]', dlg).addEventListener('click', () => { if (cant < 20) cant++; resumen(); });
+    $('[data-armar-menos]', dlg).addEventListener('click', () => { if (cant > 1) cant--; resumen(); });
+    $$('[data-cerrar]', dlg).forEach(b => b.addEventListener('click', () => dlg.close()));
+
+    // Lo elegido: el plato completo primero y lo adicional al final (igual que en la cocina)
+    function armado() {
+        const ent = elegido('entrada'), seg = elegido('segundo');
+        const p = modo === 'menu' ? (seg ? seg.dataset : null) : plato;
+        const nom = n => { const r = elegido(n); return r && r.value ? r.dataset.nombre : null; };
+        const idDe = n => { const r = elegido(n); return r && r.value ? r.value : ''; };
+        const visible = n => !paso(n).hidden;
+        const adicionalAbierto = n => !$('[data-caja="' + n + '"]', dlg).hidden;
+        const presa = visible('presa') ? nom('presa') : null;
+        const presa2 = visible('presa') && adicionalAbierto('presa2') ? nom('presa2') : null;
+        const carne = visible('carne') && pide(p, 'carne') ? nom('carne') : null;
+        const carne2 = visible('carne') && adicionalAbierto('carne2') ? nom('carne2') : null;
+        const menestra = visible('menestra') ? nom('menestra') : null;
+        const guarnicion = visible('guarnicion') ? nom('guarnicion') : null;
+
+        const faltas = [];
+        if (modo === 'menu' && !ent) faltas.push(['entrada', 'tu entrada (o "Sin entrada")']);
+        if (modo === 'menu' && !seg) faltas.push(['segundo', 'tu segundo']);
+        if (visible('presa') && !presa) faltas.push(['presa', 'la presa']);
+        if (carne === null && pide(p, 'carne')) faltas.push(['carne', 'la carne']);
+        if (adicionalAbierto('presa2') && visible('presa') && !presa2) faltas.push(['presa', 'la otra presa']);
+        if (adicionalAbierto('carne2') && visible('carne') && !carne2) faltas.push(['carne', 'la carne adicional']);
+        if (!p) return { faltas, texto: '', precio: 0, clave: '' };
+
+        let t = p.nombre;
+        if (presa) t += ' (' + presa.toLowerCase() + ')';
+        const partes = [carne, menestra, guarnicion].filter(Boolean).map(minus);
+        if (partes.length) {
+            const yaCon = (' ' + p.nombre.toLowerCase() + ' ').includes(' con ');
+            const ultimo = partes.pop();
+            t += (yaCon ? ' y ' : ' con ') + (partes.length ? partes.join(', ') + (yaCon ? ', ' : ' y ') : '') + ultimo;
+        }
+        if (presa2) t += ' + ' + presa2.toLowerCase() + ' adicional';
+        if (carne2) t += ' + ' + minus(carne2) + ' adicional';
+        const dobles = (presa2 ? 1 : 0) + (carne2 ? 1 : 0);
+
+        // Lo que se envía al restaurante (ids); el precio lo calcula el sistema
+        const datos = {
+            tipo: modo === 'menu' ? (ent && ent.value ? 'MENU' : 'SEGUNDO') : 'CARTA',
+            entradaId: modo === 'menu' && ent ? ent.value : '',
+            productoId: modo === 'menu' ? seg.value : plato.id,
+            presaId: presa ? idDe('presa') : '', presa2Id: presa2 ? idDe('presa2') : '',
+            carneId: carne ? idDe('carne') : '', carne2Id: carne2 ? idDe('carne2') : '',
+            menestraId: menestra ? idDe('menestra') : '', guarnicionId: guarnicion ? idDe('guarnicion') : ''
+        };
+        let texto, precio;
+        if (modo === 'menu' && ent && ent.value) {
+            texto = ent.dataset.nombre + ' + ' + t;
+            precio = precioMenu + num(ent.dataset.recargo) + num(seg.dataset.recargo);
+        } else if (modo === 'menu' && ent) {
+            texto = 'Solo segundo: ' + t;
+            precio = num(seg.dataset.precio);
+        } else if (modo === 'menu') {
+            // Aún no elige entrada: se muestra el precio del menú (lo más común)
+            texto = t;
+            precio = precioMenu + num(seg.dataset.recargo);
+        } else {
+            texto = t;
+            precio = num(plato.precio);
+        }
+        precio += extra * dobles;
+        return { faltas, texto, precio, datos, clave: 'p' + texto + '|' + precio };
+    }
+    function resumen() {
+        const a = armado();
+        $('[data-armar-cant]', dlg).textContent = cant;
+        $('[data-resumen]', dlg).textContent = a.texto ? cant + '× ' + a.texto : '';
+        $('[data-resumen-caja]', dlg).hidden = !a.texto;
+        $('[data-resumen-caja]', dlg).classList.toggle('completo', !a.faltas.length);
+        $('[data-armar-total]', dlg).textContent = soles(a.precio * cant);
+        $('[data-agregar]', dlg).classList.toggle('listo', !!a.texto && !a.faltas.length);
+        if (!a.faltas.length) $('[data-error]', dlg).hidden = true;
+        marcarPasos();
+    }
+    $('[data-agregar]', dlg).addEventListener('click', () => {
+        const a = armado();
+        const err = $('[data-error]', dlg);
+        if (a.faltas.length) {
+            err.textContent = 'Falta elegir ' + a.faltas.map(f => f[1]).join(', ') + '.';
+            err.hidden = false;
+            const primero = paso(a.faltas[0][0]);
+            a.faltas.forEach(f => paso(f[0]).classList.add('falta'));
+            primero.scrollIntoView({ behavior: suave, block: 'start' });
+            return;
+        }
+        agregar(a.clave, a.texto, a.precio, cant, a.datos);
+        dlg.close();
+        avisar('Agregado: ' + cant + '× ' + a.texto);
+    });
+
+    // ---------- Mi pedido ----------
+    const ped = document.getElementById('mi-pedido');
+    const lista = $('[data-carrito]', ped);
+    function pintarCarrito() {
+        lista.innerHTML = '';
+        items.forEach(it => {
+            const li = document.createElement('li');
+            li.innerHTML = '<span class="pub-carrito-texto"></span><b class="num"></b>'
+                + '<span class="pub-contador"><button type="button" data-q="-1"></button>'
+                + '<output class="num"></output><button type="button" data-q="1" aria-label="Uno más">'
+                + '<svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg></button></span>';
+            li.querySelector('output').textContent = it.cant;
+            li.querySelector('.pub-carrito-texto').textContent = it.texto;
+            li.querySelector('b').textContent = soles(it.cant * it.precio);
+            const menos = li.querySelector('[data-q="-1"]');
+            menos.innerHTML = '<svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#' + (it.cant === 1 ? 'trash-2' : 'minus') + '"/></svg>';
+            menos.setAttribute('aria-label', it.cant === 1 ? 'Quitar del pedido' : 'Uno menos');
+            li.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
+                it.cant = Math.min(20, it.cant + Number(b.dataset.q));
+                cambio();
+                if (!items.length) ped.close();
+            }));
+            lista.append(li);
+        });
+        totales();
+    }
+    const precioDelivery = num(ped.dataset.costoEnvio);
+    const conDelivery = () => ($('input[name=entrega]:checked', ped) || {}).value === 'delivery';
+    function totales() {
+        const sub = items.reduce((a, i) => a + i.cant * i.precio, 0);
+        const envio = conDelivery() ? precioDelivery : 0;
+        $('[data-subtotal]', ped).textContent = soles(sub);
+        $('[data-fila-delivery]', ped).hidden = !envio;
+        $('[data-delivery-monto]', ped).textContent = soles(envio);
+        $('[data-total]', ped).textContent = soles(sub + envio);
+        $('[data-enviar-total]', ped).textContent = soles(sub + envio);
+    }
+    $('[data-ver-pedido]').addEventListener('click', () => {
+        $('[data-error]', ped).hidden = true;
+        ped.showModal();
+    });
+    $$('[data-cerrar]', ped).forEach(b => b.addEventListener('click', () => ped.close()));
+    ped.addEventListener('change', e => {
+        if (e.target.name === 'entrega') {
+            $('[data-direccion]', ped).hidden = e.target.value !== 'delivery';
+            totales();
+        }
+    });
+    $$('[data-hora]', ped).forEach(b => b.addEventListener('click', () => {
+        $('#pub-hora').value = b.dataset.hora;
+        $$('[data-hora]', ped).forEach(x => x.classList.toggle('si', x === b));
+    }));
+    $('#pub-hora').addEventListener('input', e => {
+        $$('[data-hora]', ped).forEach(x => x.classList.toggle('si', x.dataset.hora === e.target.value));
+    });
+    // Nombre, celular y dirección se recuerdan en este celular para la próxima vez
+    ['pub-nombre', 'pub-direccion', 'pub-distrito', 'pub-telefono'].forEach(id => {
+        const el = document.getElementById(id);
+        el.value = leer('la-lola-' + id) || '';
+        el.addEventListener('change', () => escribir('la-lola-' + id, el.value.trim()));
+        el.addEventListener('input', () => errorEn(id, null));
+    });
+    function errorEn(id, texto) {
+        const el = document.getElementById(id), msg = $('[data-error-de="' + id + '"]', ped);
+        el.toggleAttribute('aria-invalid', !!texto);
+        msg.hidden = !texto;
+        msg.textContent = texto || '';
+    }
+
+    // ---------- Enviar el pedido al restaurante ----------
+    const formEnviar = $('[data-form-enviar]');
+    const botonEnviar = $('[data-enviar]', ped);
+    botonEnviar.addEventListener('click', async () => {
+        const err = $('[data-error]', ped);
+        const nombre = $('#pub-nombre').value.trim();
+        const telefono = $('#pub-telefono').value.trim();
+        const delivery = conDelivery();
+        const direccion = $('#pub-direccion').value.trim();
+        const distrito = $('#pub-distrito').value.trim();
+        err.hidden = true;
+        if (!items.length) { err.textContent = 'Tu pedido está vacío.'; err.hidden = false; return; }
+        const faltas = [];
+        if (!nombre) faltas.push(['pub-nombre', 'Escribe tu nombre.']);
+        if (telefono.replace(/\D/g, '').length < 9) faltas.push(['pub-telefono', 'Escribe tu celular (9 dígitos).']);
+        if (delivery && !direccion) faltas.push(['pub-direccion', 'Escribe a dónde lo llevamos.']);
+        if (delivery && !distrito) faltas.push(['pub-distrito', 'Escribe tu distrito.']);
+        ['pub-nombre', 'pub-telefono', 'pub-direccion', 'pub-distrito'].forEach(id => errorEn(id, null));
+        if (faltas.length) {
+            faltas.forEach(f => errorEn(f[0], f[1]));
+            const primero = document.getElementById(faltas[0][0]);
+            primero.scrollIntoView({ behavior: suave, block: 'center' });
+            primero.focus({ preventScroll: true });
+            return;
+        }
+
+        const datos = new FormData(formEnviar);
+        datos.append('nombre', nombre);
+        datos.append('telefono', telefono);
+        datos.append('entrega', delivery ? 'DELIVERY' : 'RECOJO');
+        datos.append('direccion', delivery ? direccion : '');
+        datos.append('distrito', delivery ? distrito : '');
+        datos.append('hora', $('#pub-hora').value.trim());
+        datos.append('nota', $('#pub-nota').value.trim());
+        datos.append('web', $('[data-trampa]', ped).value);
+        const campos = ['entradaId', 'productoId', 'presaId', 'presa2Id', 'carneId', 'carne2Id', 'menestraId', 'guarnicionId'];
+        items.forEach(i => {
+            datos.append('tipo', i.datos.tipo);
+            datos.append('cantidad', i.cant);
+            campos.forEach(c => datos.append(c, i.datos[c] || ''));
+        });
+        botonEnviar.disabled = true;
+        botonEnviar.classList.add('cargando');
+        try {
+            const r = await fetch(formEnviar.action, { method: 'POST', body: new URLSearchParams(datos), credentials: 'same-origin' });
+            let res = null;
+            try { res = await r.json(); } catch (e) { res = null; }
+            if (!res) throw new Error('La página estuvo abierta mucho rato. Recárgala e inténtalo otra vez.');
+            if (!res.ok) throw new Error(res.error || 'No se pudo enviar. Inténtalo otra vez.');
+            const mio = { codigo: res.codigo, total: res.total, cuando: Date.now(), estado: 'PENDIENTE' };
+            escribir(MI_PEDIDO, JSON.stringify(mio));
+            items = [];
+            cambio();
+            ped.close();
+            $('#pub-hora').value = '';
+            $('#pub-nota').value = '';
+            $$('[data-hora]', ped).forEach(x => x.classList.remove('si'));
+            mostrarEstado(mio);
+            window.scrollTo({ top: 0, behavior: suave });
+        } catch (e) {
+            err.textContent = e.message || 'No se pudo enviar. Revisa tu internet.';
+            err.hidden = false;
+        } finally {
+            botonEnviar.disabled = false;
+            botonEnviar.classList.remove('cargando');
+        }
+    });
+
+    // ---------- Cómo va mi pedido (se revisa solo cada 10 segundos) ----------
+    var panel = $('[data-estado]');
+    let revisando = null;
+    const TEXTOS = {
+        PENDIENTE: ['Recibimos tu pedido', 'Lo estamos revisando para confirmarlo. Te avisamos aquí mismo, no cierres esta página.', 2],
+        ACEPTADO: ['¡Pedido confirmado!', 'Ya lo estamos preparando. ¡Gracias por pedir en La Lola!', 3],
+        RECHAZADO: ['No pudimos tomar tu pedido', 'Escríbenos por WhatsApp y lo vemos.', 0]
+    };
+    function mostrarEstado(mio, motivo) {
+        const t = TEXTOS[mio.estado] || TEXTOS.PENDIENTE;
+        panel.hidden = false;
+        panel.dataset.tipo = mio.estado;
+        $('[data-estado-titulo]', panel).textContent = t[0];
+        $('[data-estado-detalle]', panel).textContent =
+            mio.estado === 'RECHAZADO' && motivo ? 'Motivo: ' + motivo + '. ' + t[1] : t[1];
+        $('[data-estado-codigo]', panel).textContent = mio.codigo;
+        $('[data-estado-total]', panel).textContent = 'S/ ' + Number(mio.total).toFixed(2);
+        $('[data-estado-cerrar]', panel).hidden = mio.estado === 'PENDIENTE';
+        // Línea de avance: lo hecho en verde y lo que sigue latiendo
+        $$('[data-t]', panel).forEach(li => {
+            const n = Number(li.dataset.t);
+            li.classList.toggle('hecho', n < t[2] || (mio.estado === 'ACEPTADO' && n <= 2));
+            li.classList.toggle('actual', n === t[2]);
+        });
+        pasoActual(mio.estado === 'RECHAZADO' ? (items.length ? 2 : 1) : 3);
+        clearTimeout(revisando);
+        if (mio.estado === 'PENDIENTE') revisando = setTimeout(() => revisar(mio), 10000);
+    }
+    async function revisar(mio) {
+        try {
+            const r = await fetch('/carta/pedido/' + encodeURIComponent(mio.codigo), { cache: 'no-store' });
+            if (r.status === 404) { olvidar(); return; }
+            const res = await r.json();
+            if (res && res.ok) {
+                const antes = mio.estado;
+                mio.estado = res.estado;
+                escribir(MI_PEDIDO, JSON.stringify(mio));
+                mostrarEstado(mio, res.motivo);
+                if (antes === 'PENDIENTE' && res.estado === 'ACEPTADO') avisar('¡Tu pedido fue confirmado!');
+                return;
+            }
+        } catch (e) { /* sin internet: se vuelve a intentar */ }
+        revisando = setTimeout(() => revisar(mio), 15000);
+    }
+    function olvidar() {
+        clearTimeout(revisando);
+        borrar(MI_PEDIDO);
+        panel.hidden = true;
+        pasoActual(items.length ? 2 : 1);
+    }
+    $('[data-estado-cerrar]', panel).addEventListener('click', olvidar);
+    // Si ya había enviado un pedido hoy, se sigue mostrando cómo va
+    try {
+        const mio = JSON.parse(leer(MI_PEDIDO) || 'null');
+        if (mio && mio.codigo && Date.now() - mio.cuando < 12 * 3600 * 1000) { mostrarEstado(mio); revisar(mio); }
+        else if (mio) borrar(MI_PEDIDO);
+    } catch (e) { /* nada */ }
+
+    cambio();
+})();
+</script>
+</th:block>
+</body>
+</html>

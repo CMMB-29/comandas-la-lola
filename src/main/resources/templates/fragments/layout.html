@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<!--
+  Piezas reutilizables para todas las pantallas.
+    <head th:replace="~{fragments/layout :: head('Título')}"></head>
+    <header th:replace="~{fragments/layout :: appHeader('mesas')}"></header>
+    <div th:replace="~{fragments/layout :: mensajes}"></div>
+    <div th:replace="~{fragments/layout :: descripcionLinea(${d})}"></div>
+    <span th:replace="~{fragments/layout :: estadoLinea(${d})}"></span>
+    <th:block th:replace="~{fragments/layout :: tiempoReal}"></th:block>
+  Íconos: <svg class="ic"><use href="/img/iconos.svg#nombre"/></svg>
+-->
+
+<head th:fragment="head(titulo)">
+    <meta charset="UTF-8">
+    <!-- Activa las animaciones de entrada (si JavaScript no carga, la página se ve igual, sin animar) -->
+    <script>document.documentElement.classList.add('inicio-anim')</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#ff914d">
+    <title th:text="${titulo} + ' · La Lola'">La Lola</title>
+    <link rel="icon" type="image/png" th:href="@{/img/favicon.png}">
+    <!-- App en el celular -->
+    <link rel="manifest" th:href="@{/manifest.json}">
+    <link rel="apple-touch-icon" th:href="@{/img/app/apple-touch-icon.png}">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="La Lola">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;600;700;800&display=swap">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+
+<body>
+
+<!-- Encabezado: muestra los enlaces según el rol. 'activo' marca la pestaña actual -->
+<header th:fragment="appHeader(activo)" class="topbar"
+        th:attr="data-web-pendientes=${rolActual == 'ADMIN' or rolActual == 'MOZO'}">
+    <a class="marca" th:href="@{/}" aria-label="La Lola, inicio">
+        <img class="marca-logo" th:src="@{/img/logo.png}" alt="">
+        <span class="marca-nombre">La Lola</span>
+    </a>
+
+    <nav class="nav" aria-label="Secciones">
+        <th:block th:if="${rolActual == 'ADMIN'}">
+            <a th:href="@{/admin/dashboard}" th:classappend="${activo == 'inicio'} ? 'activo'">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#layout-dashboard"/></svg>Inicio</a>
+            <a th:href="@{/admin/carta}" th:classappend="${activo == 'carta'} ? 'activo'">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#clipboard-list"/></svg>Carta</a>
+        </th:block>
+        <a th:if="${rolActual == 'ADMIN' or rolActual == 'MOZO'}"
+           th:href="@{/mozo/mesas}" th:classappend="${activo == 'mesas'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils-crossed"/></svg>Mesas</a>
+        <a th:if="${rolActual == 'ADMIN' or rolActual == 'COCINA'}"
+           th:href="@{/cocina/kds}" th:classappend="${activo == 'cocina'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chef-hat"/></svg>Cocina</a>
+        <a th:if="${rolActual == 'ADMIN' or rolActual == 'CAJA' or rolActual == 'MOZO'}"
+           th:href="@{/caja}" th:classappend="${activo == 'caja'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg><th:block th:text="${rolActual == 'MOZO'} ? 'Cobrar' : 'Caja'">Caja</th:block></a>
+        <th:block th:if="${rolActual == 'ADMIN'}">
+            <a th:href="@{/admin/ventas}" th:classappend="${activo == 'ventas'} ? 'activo'">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chart-column"/></svg>Ventas</a>
+            <a th:href="@{/admin/usuarios}" th:classappend="${activo == 'usuarios'} ? 'activo'">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#users"/></svg>Usuarios</a>
+        </th:block>
+    </nav>
+
+    <div class="topbar-der">
+        <span class="reloj num" data-reloj aria-label="Hora actual">--:--</span>
+        <div class="usuario-chip">
+            <span class="avatar" th:text="${#strings.isEmpty(usuarioActual)} ? '?' : ${#strings.substring(usuarioActual, 0, 1)}">a</span>
+            <span class="usuario-nombre" th:text="${usuarioActual}">admin</span>
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">
+                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#log-out"/></svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Barra de pestañas para celular (admin y mozo, que manejan varias pantallas) -->
+    <nav class="tabbar" th:if="${rolActual == 'ADMIN'}" aria-label="Secciones">
+        <a th:href="@{/admin/dashboard}" th:classappend="${activo == 'inicio' or activo == 'ventas' or activo == 'usuarios'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#layout-dashboard"/></svg>Inicio</a>
+        <a th:href="@{/admin/carta}" th:classappend="${activo == 'carta'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#clipboard-list"/></svg>Carta</a>
+        <a th:href="@{/mozo/mesas}" th:classappend="${activo == 'mesas'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils-crossed"/></svg>Mesas</a>
+        <a th:href="@{/cocina/kds}" th:classappend="${activo == 'cocina'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#chef-hat"/></svg>Cocina</a>
+        <a th:href="@{/caja}" th:classappend="${activo == 'caja'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg>Caja</a>
+    </nav>
+    <!-- Mozo en el celular: sus mesas y cobrar -->
+    <nav class="tabbar" th:if="${rolActual == 'MOZO'}" aria-label="Secciones">
+        <a th:href="@{/mozo/mesas}" th:classappend="${activo == 'mesas'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils-crossed"/></svg>Mesas</a>
+        <a th:href="@{/caja}" th:classappend="${activo == 'caja'} ? 'activo'">
+            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg>Cobrar</a>
+    </nav>
+</header>
+
+<!-- Mensajes de éxito o error después de una acción (se cierran solos) -->
+<div th:fragment="mensajes" class="toasts" role="status" aria-live="polite" th:attr="data-celebrar=${celebrar}">
+    <div class="toast" th:if="${ok}">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#circle-check"/></svg>
+        <span class="toast-texto" th:text="${ok}">Guardado.</span>
+        <button type="button" class="toast-cerrar" aria-label="Cerrar">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg></button>
+    </div>
+    <div class="toast toast-error" th:if="${error}">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#triangle-alert"/></svg>
+        <span class="toast-texto" th:text="${error}">No se pudo guardar.</span>
+        <button type="button" class="toast-cerrar" aria-label="Cerrar">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg></button>
+    </div>
+</div>
+
+<!-- Descripción de una línea del pedido (la usan mozo, cocina y caja) -->
+<div th:fragment="descripcionLinea(d)" class="linea-desc">
+    <!-- Primero la entrada (sale antes), después el segundo; los dos en letra grande -->
+    <p class="linea-entrada-grande" th:if="${d.entrada != null}">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#soup"/></svg>
+        <span th:text="${d.entrada.nombreConUnidades}">Sopa de la casa</span>
+        <span class="tag tag-llevar" th:if="${d.entradaLlevar}">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>Para llevar</span>
+        <span class="tag-entrada-lista" th:if="${d.entradaLista and (d.estado.name() == 'PENDIENTE' or d.estado.name() == 'EN_PREPARACION')}">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#bell-ring"/></svg>Entrada lista</span>
+    </p>
+    <div th:replace="~{fragments/layout :: platoLinea(${d})}"></div>
+</div>
+
+<!-- Solo el plato (sin la entrada): lo usa la cocina en la sección de segundos -->
+<div th:fragment="platoLinea(d)" class="plato-linea">
+    <p class="linea-plato">
+        <svg class="ic" aria-hidden="true" th:if="${d.entrada != null}"><use href="/img/iconos.svg#utensils"/></svg>
+        <span class="tag tag-rol" th:if="${d.tipoLinea.name() == 'MENU' and d.entrada == null}">Menú</span>
+        <strong th:text="${d.producto.nombreConUnidades}">Tallarines verdes</strong>
+        <span class="linea-presa" th:if="${d.presaTexto != null}" th:text="${d.presaTexto}">(pierna)</span>
+        <span class="linea-con" th:if="${d.acompanamiento != null}" th:text="${d.acompanamiento}">con milanesa y papas fritas</span>
+        <span class="linea-adicional" th:if="${d.adicionalTexto != null}" th:text="${d.adicionalTexto}">+ pecho adicional</span>
+    </p>
+    <div class="linea-llevar" th:if="${d.paraLlevar or d.editado or (d.algoParaLlevar and d.extras != null)}">
+        <span class="tag-cambio" th:if="${d.editado}">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#rotate-ccw"/></svg>Cambió</span>
+        <span class="tag tag-llevar" th:if="${d.paraLlevar}">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>Para llevar</span>
+        <span class="extras-linea" th:if="${d.algoParaLlevar and d.extras != null}">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>
+            <th:block th:text="${d.extras}">Cubiertos, Ají, Limón</th:block></span>
+    </div>
+    <em class="nota" th:if="${d.nota != null and !#strings.isEmpty(d.nota)}">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg>
+        <th:block th:text="${d.nota}">Sin cebolla</th:block></em>
+</div>
+
+<!-- Mozo: botón que abre "Editar" con todo lo de la línea. modo: entrada (cambiar la entrada del menú),
+     segundo (el segundo y lo que lleva), plato (entrada suelta o plato a la carta) o todo (bebidas y otros) -->
+<button th:fragment="botonEditarLinea(d, modo, texto)" type="button" class="btn btn-sec btn-peq" data-editar
+        th:attr="data-modo=${modo},data-id=${d.id},data-cantidad=${d.cantidad},data-nota=${d.nota},data-tipo=${d.tipoLinea.name()},
+                 data-categoria=${d.producto.categoria.codigo},data-plato=${d.producto.nombreConUnidades},data-producto=${d.producto.id},
+                 data-lleva-presa=${d.producto.llevaPresa},data-lleva-carne=${d.producto.llevaCarne},data-lleva-acomp=${d.producto.llevaAcompanamiento},data-carne-extra=${d.producto.carneAdicional},
+                 data-llevar=${d.paraLlevar},data-entrada-llevar=${d.entradaLlevar},
+                 data-presas=${opciones != null ? opciones.presasJson.get(d.producto.id) : null},
+                 data-entrada=${d.entrada?.id},data-entrada-nombre=${d.entrada?.nombreConUnidades},
+                 data-presa=${d.presa?.id},data-presa-nombre=${d.presa?.nombre},
+                 data-presa2=${d.presa2?.id},data-presa2-nombre=${d.presa2?.nombre},
+                 data-carne=${d.carne?.id},data-carne-nombre=${d.carne?.nombre},
+                 data-carne2=${d.carne2?.id},data-carne2-nombre=${d.carne2?.nombre},
+                 data-precio=${d.precioUnitario},data-recargo-entrada=${d.entrada?.recargoMenu},
+                 data-suelto=${d.producto.precio},data-recargo-segundo=${d.producto.recargoMenu},
+                 data-menestra=${d.menestra?.id},data-menestra-nombre=${d.menestra?.nombre},
+                 data-guarnicion=${d.guarnicion?.id},data-guarnicion-nombre=${d.guarnicion?.nombre}">
+    <svg class="ic ic-sm" aria-hidden="true"><use th:href="${texto == 'Cambiar'} ? '/img/iconos.svg#arrow-right-left' : '/img/iconos.svg#sticky-note'" href="/img/iconos.svg#sticky-note"/></svg><th:block th:text="${texto}">Editar</th:block></button>
+
+<!-- Mozo: quitar un plato (o solo la entrada / solo el segundo del menú). Si hay varios iguales, quita uno -->
+<form th:fragment="botonQuitar(d, parte)" th:action="@{/mozo/detalle/{id}/quitar(id=${d.id})}" method="post"
+      th:attr="data-confirmar=${(parte == 'entrada' ? !d.entradaLista : d.estado.name() == 'PENDIENTE') ? (parte == 'entrada' ? 'Se quita la entrada y el segundo queda solo, a su precio.' : (parte == 'segundo' ? 'Se quita el segundo y la entrada queda sola, a su precio.' : (d.cantidad > 1 ? 'Se quita uno y quedan ' + (d.cantidad - 1) + '.' : 'Se quita del pedido y la porción vuelve a estar disponible.'))) : 'La cocina ya lo empezó o ya salió. Se quita de la cuenta, pero la porción no vuelve al stock.'}"
+      data-confirmar-accion="Quitar">
+    <input type="hidden" name="pedidoId" th:value="${pedido.id}">
+    <input type="hidden" name="parte" th:value="${parte}">
+    <button class="btn btn-sec btn-peq" type="submit">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#trash-2"/></svg>Quitar</button>
+</form>
+
+<!-- Cocina: botón Preparar / Listo de una línea -->
+<form th:fragment="botonAvanzar(d)" th:action="@{/cocina/detalle/{id}/avanzar(id=${d.id})}" method="post">
+    <button type="submit" class="btn btn-peq"
+            th:classappend="${d.estado.name() == 'PENDIENTE'} ? 'btn-sec' : 'btn-verde'">
+        <svg class="ic ic-sm" aria-hidden="true"><use th:href="${d.estado.name() == 'PENDIENTE'} ? '/img/iconos.svg#flame' : '/img/iconos.svg#check'" href="/img/iconos.svg#flame"/></svg>
+        <th:block th:text="${d.estado.name() == 'PENDIENTE'} ? 'Preparar' : 'Listo'">Preparar</th:block>
+    </button>
+</form>
+
+<!-- Cocina: botón Preparar / Listo de una fila agrupada (todas las líneas iguales a la vez) -->
+<form th:fragment="botonAvanzarGrupo(g)" th:action="@{/cocina/detalles/avanzar}" method="post">
+    <input type="hidden" name="ids" th:value="${g.idsTexto}">
+    <button type="submit" class="btn btn-peq"
+            th:classappend="${g.muestra.estado.name() == 'PENDIENTE'} ? 'btn-sec' : 'btn-verde'">
+        <svg class="ic ic-sm" aria-hidden="true"><use th:href="${g.muestra.estado.name() == 'PENDIENTE'} ? '/img/iconos.svg#flame' : '/img/iconos.svg#check'" href="/img/iconos.svg#flame"/></svg>
+        <th:block th:text="${g.muestra.estado.name() == 'PENDIENTE'} ? 'Preparar' : 'Listo'">Preparar</th:block>
+    </button>
+</form>
+
+<!-- Delivery de un pedido para llevar: se ve en la comanda y se puede cambiar -->
+<div th:fragment="delivery(pedido, volver)" class="delivery" th:if="${pedido.tipo.name() == 'LLEVAR'}">
+    <div class="delivery-fila">
+        <span><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#package"/></svg>Delivery</span>
+        <strong class="num" th:text="${pedido.costoDelivery.signum() == 0} ? 'Recoge' : 'S/ ' + ${#numbers.formatDecimal(pedido.costoDelivery, 1, 'NONE', 2, 'POINT')}">S/ 3.00</strong>
+    </div>
+    <form th:if="${pedido.estado.name() == 'ABIERTO'}" th:action="@{/caja/pedido/{id}/delivery(id=${pedido.id})}" method="post"
+          class="delivery-form">
+        <input type="hidden" name="volver" th:value="${volver}">
+        <div class="input-precio-envoltura">
+            <input name="monto" type="number" step="0.10" min="0" max="999.99" inputmode="decimal" class="num"
+                   th:value="${pedido.costoDelivery}" aria-label="Monto del delivery">
+        </div>
+        <div class="delivery-rapidos">
+            <button type="button" class="chip" data-delivery="0">Recoge</button>
+            <button type="button" class="chip" data-delivery="2">S/ 2</button>
+            <button type="button" class="chip" data-delivery="3">S/ 3</button>
+            <button type="button" class="chip" data-delivery="5">S/ 5</button>
+        </div>
+        <button class="btn btn-sec btn-peq" type="submit">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Guardar</button>
+    </form>
+</div>
+
+<!-- Estado de una línea como etiqueta de color -->
+<span th:fragment="estadoLinea(d)" class="estado"
+      th:classappend="${'estado-' + #strings.toLowerCase(d.estado.name())}"
+      th:switch="${d.estado.name()}">
+    <th:block th:case="'PENDIENTE'"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#clock"/></svg>En cola</th:block>
+    <th:block th:case="'EN_PREPARACION'"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#flame"/></svg>Preparando</th:block>
+    <th:block th:case="'LISTO'"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#bell-ring"/></svg>¡Listo!</th:block>
+    <th:block th:case="'ENTREGADO'"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check-check"/></svg>Entregado</th:block>
+    <th:block th:case="'ANULADO'"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#ban"/></svg>Anulado</th:block>
+</span>
+
+<!-- Scripts del tiempo real (WebSocket) -->
+<th:block th:fragment="tiempoReal">
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    <script th:src="@{/js/tiempo-real.js}"></script>
+</th:block>
+
+</body>
+</html>

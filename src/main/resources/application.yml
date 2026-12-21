@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: comandas
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/bd_rest_lola?createDatabaseIfNotExist=true&serverTimezone=America/Lima&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:mysql}
+
+  jpa:
+    hibernate:
+      ddl-auto: none        # las tablas las crea Flyway, no Hibernate
+    open-in-view: false
+    show-sql: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true   # la BD ya existe (creada desde Workbench)
+    baseline-version: 2         # V1 y V2 ya están aplicados; solo correrá V3 en adelante
+
+  thymeleaf:
+    cache: false            # ver cambios en las plantillas sin reiniciar
+
+server:
+  port: 8080

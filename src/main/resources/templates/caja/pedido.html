@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Cobrar ' + ${cuenta.etiqueta})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('caja')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <a class="volver" th:href="${rolActual == 'MOZO'} ? @{/mozo/pedido/{id}(id=${cuenta.pedido.id})} : @{/caja}">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg><th:block th:text="${rolActual == 'MOZO'} ? 'Volver al pedido' : 'Caja'">Caja</th:block></a>
+    <div class="cabecera-pagina">
+        <h1 class="titulo" th:text="${cuenta.etiqueta}">Mesa A3</h1>
+    </div>
+
+    <div class="aviso-vacio" th:if="${cuenta.pedido.estado.name() != 'ABIERTO'}" style="margin-bottom:18px">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>
+        <span th:text="'Este pedido está ' + ${#strings.toLowerCase(cuenta.pedido.estado.name())} + '.'">Este pedido está pagado.</span>
+    </div>
+
+    <div class="cobro-grid">
+        <!-- La cuenta, como recibo -->
+        <article class="comanda" th:classappend="${cuenta.pedido.tipo.name() == 'LLEVAR'} ? 'es-llevar'">
+            <div class="comanda-papel">
+                <div class="comanda-cab">
+                    <span class="comanda-titulo">Cuenta</span>
+                    <span class="recibo-fecha num" th:text="'#' + ${cuenta.pedido.id}">#4</span>
+                </div>
+                <ul class="lineas">
+                    <th:block th:each="d : ${lineas}">
+                        <li class="linea" th:if="${d.estado.name() != 'ANULADO'}">
+                            <span class="linea-cant num" th:text="${d.cantidad} + '×'">1×</span>
+                            <div th:replace="~{fragments/layout :: descripcionLinea(${d})}"></div>
+                            <div class="linea-der">
+                                <span class="linea-importe num"
+                                      th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario * d.cantidad, 1, 'NONE', 2, 'POINT')}">S/ 15.00</span>
+                                <small class="num" th:if="${d.cantidad > 1}" style="color:var(--tinta-3)"
+                                       th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario, 1, 'NONE', 2, 'POINT')} + ' c/u'">S/ 15.00 c/u</small>
+                            </div>
+                        </li>
+                    </th:block>
+                </ul>
+                <div th:replace="~{fragments/layout :: delivery(${cuenta.pedido}, 'caja')}"></div>
+                <ul class="totales">
+                    <li><span>Total</span>
+                        <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(cuenta.total, 1, 'NONE', 2, 'POINT')}">S/ 45.00</span></li>
+                    <li th:if="${cuenta.pagado.signum() > 0}"><span>Ya pagado</span>
+                        <span class="num" th:text="'− S/ ' + ${#numbers.formatDecimal(cuenta.pagado, 1, 'NONE', 2, 'POINT')}">− S/ 0.00</span></li>
+                    <li class="falta"><span>Falta cobrar</span>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(cuenta.saldo, 1, 'NONE', 2, 'POINT')}">S/ 45.00</strong></li>
+                </ul>
+            </div>
+        </article>
+
+        <div>
+            <!-- Cobrar -->
+            <section class="panel" th:if="${cuenta.pedido.estado.name() == 'ABIERTO' and cuenta.saldo.signum() > 0}">
+                <div class="panel-cab">
+                    <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#hand-coins"/></svg></span>
+                        Cobrar</h2>
+                </div>
+                <form th:action="@{/caja/pedido/{id}/pago(id=${cuenta.pedido.id})}" method="post"
+                      data-cobro th:attr="data-saldo=${cuenta.saldo}">
+                    <input type="hidden" name="metodo" value="EFECTIVO">
+
+                    <label for="monto">Monto que recibes</label>
+                    <div class="monto-envoltura">
+                        <input id="monto" name="monto" type="number" step="0.01" min="0.10" required inputmode="decimal"
+                               class="input-monto num" th:value="${cuenta.saldo}">
+                    </div>
+                    <div class="montos-rapidos">
+                        <button type="button" class="btn btn-sec btn-peq" th:attr="data-monto=${cuenta.saldo}">Exacto</button>
+                        <th:block th:each="b : ${ {10, 20, 50, 100, 200} }">
+                            <button type="button" class="btn btn-sec btn-peq num" th:if="${b > cuenta.saldo.doubleValue()}"
+                                    th:attr="data-monto=${b}" th:text="'S/ ' + ${b}">S/ 50</button>
+                        </th:block>
+                    </div>
+                    <div class="vuelto" data-vuelto hidden>
+                        <span>Vuelto a entregar</span>
+                        <strong class="num">S/ 0.00</strong>
+                    </div>
+                    <p class="ayuda" style="margin:0 0 14px">Para dividir la cuenta, cobra una parte y luego el resto.</p>
+                    <button class="btn btn-bloque" type="submit" style="min-height:52px;font-size:1.02rem">
+                        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Registrar pago</button>
+                </form>
+            </section>
+
+            <!-- Pagos registrados -->
+            <section class="panel" th:if="${!pagos.isEmpty()}">
+                <div class="panel-cab">
+                    <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#coins"/></svg></span>
+                        Pagos registrados</h2>
+                </div>
+                <ul class="pagos-lista">
+                    <li th:each="pg : ${pagos}">
+                        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#banknote"/></svg>
+                        <span>Pago</span>
+                        <small class="num" style="color:var(--tinta-3)"
+                               th:text="${pg.creadoEn != null} ? ${#temporals.format(pg.creadoEn, 'HH:mm')} : ''">13:40</small>
+                        <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(pg.monto, 1, 'NONE', 2, 'POINT')}">S/ 20.00</strong>
+                    </li>
+                </ul>
+            </section>
+
+            <!-- Anular (solo sin pagos) -->
+            <section class="panel" th:if="${cuenta.pedido.estado.name() == 'ABIERTO' and pagos.isEmpty() and rolActual != 'MOZO'}">
+                <div class="panel-cab" style="margin:0">
+                    <p class="ayuda" style="margin:0">¿El cliente se fue o el pedido se tomó por error?</p>
+                    <form th:action="@{/caja/pedido/{id}/anular(id=${cuenta.pedido.id})}" method="post"
+                          data-confirmar="Se anulará todo el pedido y la mesa quedará libre. No se puede deshacer."
+                          data-confirmar-accion="Anular pedido">
+                        <button class="btn btn-sec" type="submit">
+                            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#ban"/></svg>Anular pedido</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+</body>
+</html>

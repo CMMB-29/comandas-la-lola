@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${etiqueta})}"></head>
+<body class="con-barra-pedido">
+<header th:replace="~{fragments/layout :: appHeader('mesas')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <!-- Volver: si no se pidió nada, el pedido vacío se borra y la mesa sigue libre -->
+    <form th:action="@{/mozo/pedido/{id}/salir(id=${pedido.id})}" method="post" class="volver-form">
+        <button type="submit" class="volver">
+            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg>Mesas</button>
+    </form>
+    <div class="cabecera-pagina">
+        <h1 class="titulo" id="titulo-pedido" data-vivo th:text="${etiqueta}">Mesa A3</h1>
+        <span id="en-vivo" class="en-vivo">Conectando…</span>
+    </div>
+
+    <!-- Para llevar: a nombre de quién va (se puede cambiar cuando sea) -->
+    <form th:if="${pedido.tipo.name() == 'LLEVAR' and pedido.estado.name() == 'ABIERTO'}"
+          th:action="@{/mozo/pedido/{id}/cliente(id=${pedido.id})}" method="post" class="cliente-form panel">
+        <label for="cliente-nombre">Nombre del cliente <small class="obligatorio">(obligatorio)</small></label>
+        <div class="cliente-fila">
+            <div class="con-icono">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#user"/></svg>
+                <input id="cliente-nombre" name="cliente" type="text" maxlength="80" autocomplete="off" required
+                       th:attr="aria-invalid=${pedido.cliente == null}"
+                       placeholder="¿A nombre de quién? Ej. Juan, Sr. Carlos…" th:value="${pedido.cliente}">
+            </div>
+            <button class="btn btn-sec" type="submit">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Guardar</button>
+        </div>
+    </form>
+
+    <div class="aviso-vacio" th:if="${pedido.estado.name() != 'ABIERTO'}" style="margin-bottom:18px">
+        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>
+        <span th:text="'Este pedido está ' + ${#strings.toLowerCase(pedido.estado.name())} + '. Ya no se le pueden agregar cosas.'">
+            Este pedido está pagado.</span>
+    </div>
+
+    <div class="pedido-grid" th:classappend="${opciones == null} ? 'solo-comanda'">
+
+        <!-- ===== Agregar (solo si el pedido sigue abierto) ===== -->
+        <div class="lado-formulario" th:if="${opciones != null}">
+            <div class="pestanas" role="tablist" data-pestanas>
+                <button type="button" class="pestana activa" role="tab" aria-selected="true" data-pestana="panel-menu">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils"/></svg>Menú</button>
+                <button type="button" class="pestana" role="tab" aria-selected="false" data-pestana="panel-suelto">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#cup-soda"/></svg>Bebidas y adicionales</button>
+            </div>
+
+            <!-- Menú: entrada + segundo -->
+            <section class="panel" id="panel-menu" role="tabpanel">
+                <div class="panel-cab">
+                    <h2>Menú <small class="h2-ayuda">toca una vez por persona</small></h2>
+                    <!-- Los dos precios a la vista; se resalta el que se va a cobrar -->
+                    <span class="precio-menu precios-dos num" th:if="${pedido.tipo.name() != 'LLEVAR'}">
+                        <span class="pm activo" data-pm="salon">Aquí <b th:text="'S/ ' + ${#numbers.formatDecimal(opciones.precioMenuSalon, 1, 'NONE', 2, 'POINT')}">S/ 15.00</b></span>
+                        <span class="pm" data-pm="llevar">Llevar <b th:text="'S/ ' + ${#numbers.formatDecimal(opciones.precioMenuLlevar, 1, 'NONE', 2, 'POINT')}">S/ 16.00</b></span>
+                    </span>
+                    <span class="precio-menu num" th:if="${pedido.tipo.name() == 'LLEVAR'}">Para llevar
+                        <b th:text="'S/ ' + ${#numbers.formatDecimal(opciones.precioMenuLlevar, 1, 'NONE', 2, 'POINT')}">S/ 16.00</b></span>
+                </div>
+                <div class="aviso-vacio" th:if="${opciones.entradas.isEmpty() and opciones.segundos.isEmpty()}">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>
+                    <span>Hoy no hay entradas ni segundos disponibles. El administrador debe activarlos en la carta del día.</span>
+                </div>
+                <form th:action="@{/mozo/pedido/{id}/menu(id=${pedido.id})}" method="post" data-form-menu autocomplete="off"
+                      th:unless="${opciones.entradas.isEmpty() and opciones.segundos.isEmpty()}"
+                      th:attr="data-precio-salon=${opciones.precioMenuSalon},data-precio-llevar=${opciones.precioMenuLlevar},data-es-llevar=${pedido.tipo.name() == 'LLEVAR'},data-extra-doble=${opciones.precioExtraDoble}">
+                    <div class="rejilla-campos">
+                        <div class="campo">
+                            <label for="entradaId" class="label-grande">Entradas</label>
+                            <select id="entradaId" name="entradaId" data-chips="soup" data-contador>
+                                <option value="">Elige la entrada</option>
+                                <option th:each="p : ${opciones.entradas}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                        th:attr="data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-recargo=${p.recargoMenu.signum() > 0 ? p.recargoMenu : ''},data-suelto=${p.precio}"
+                                        th:text="${p.nombreConUnidades + (p.recargoMenu.signum() > 0 ? ' (+S/ ' + p.recargoMenu + ')' : '') + p.textoStock}">Aguadito</option>
+                            </select>
+                        </div>
+                        <div class="campo">
+                            <label for="segundoId" class="label-grande">Segundos</label>
+                            <select id="segundoId" name="segundoId" data-chips="utensils" data-contador>
+                                <option value="">Elige el segundo</option>
+                                <option th:each="p : ${opciones.segundos}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                        th:attr="data-presa=${p.llevaPresa},data-carne=${p.llevaCarne},data-acomp=${p.llevaAcompanamiento},data-carne-extra=${p.carneAdicional},data-presas=${opciones.presasJson.get(p.id)},data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-recargo=${p.recargoMenu.signum() > 0 ? p.recargoMenu : ''},data-suelto=${p.precio}"
+                                        th:text="${p.nombreConUnidades + (p.recargoMenu.signum() > 0 ? ' (+S/ ' + p.recargoMenu + ')' : '') + p.textoStock}">Seco de pollo</option>
+                            </select>
+                        </div>
+                        <div class="campo" th:if="${!opciones.sueltos.?[codigo == 'CARTA'].isEmpty()}" th:with="cartaHoy=${opciones.sueltos.?[codigo == 'CARTA']}">
+                            <label for="cartaId" class="label-grande">Platos a la carta</label>
+                            <select id="cartaId" name="cartaId" data-chips="hand-platter" data-contador>
+                                <option value="">Elige el plato</option>
+                                <option th:each="p : ${cartaHoy[0].productos}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                        th:attr="data-presa=${p.llevaPresa},data-carne=${p.llevaCarne},data-presas=${opciones.presasJson.get(p.id)},data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-precio=${p.precio}"
+                                        th:text="${p.nombreConUnidades}">Lomo saltado</option>
+                            </select>
+                        </div>
+                        <!-- Presa y carne de CADA plato (cada tallarín con su carne). Lo arma el script de abajo. -->
+                        <div class="campo campo-ancho por-plato" data-por-plato hidden>
+                            <label class="label-grande">Cada segundo: lo que lleva y su nota</label>
+                            <div class="platos-eleccion" data-platos></div>
+                            <p class="aviso-vacio" th:if="${opciones.carnes.isEmpty()}" style="margin:0">
+                                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#info"/></svg>
+                                <span>Hoy no hay carnes marcadas. El administrador debe activarlas en <b>Carta → Carnes del día</b>.</span></p>
+                        </div>
+                        <div class="campo campo-ancho por-plato" data-por-plato-carta hidden>
+                            <label class="label-grande">Platos a la carta: lo que lleva y su nota</label>
+                            <div class="platos-eleccion" data-platos-carta></div>
+                        </div>
+                        <!-- Moldes para armar cada plato -->
+                        <template data-molde-presa>
+                            <select data-chips-compacto data-chips="drumstick">
+                                <option value="">Elige la presa</option>
+                                <option th:each="pr : ${opciones.presas}" th:value="${pr.id}"
+                                        th:attr="data-nombre=${pr.nombre}" th:text="${pr.nombre}">Pierna</option>
+                            </select>
+                        </template>
+                        <template data-molde-carne>
+                            <select data-chips-compacto data-chips="beef">
+                                <option value="">Elige la carne</option>
+                                <option th:each="c : ${opciones.carnes}" th:value="${c.id}" th:disabled="${c.agotado}"
+                                        th:attr="data-nombre=${c.nombre},data-etiqueta=${c.nombre},data-stock=${c.stock}" th:text="${c.nombre}">Milanesa</option>
+                            </select>
+                        </template>
+                        <!-- Menestra y guarnición: van en la tarjeta de CADA segundo (moldes) -->
+                        <template data-molde-menestra>
+                            <select data-chips-compacto data-chips="soup" data-chips-ninguno>
+                                <option value="">Sin menestra</option>
+                                <option th:each="a : ${opciones.menestras}" th:value="${a.id}" th:attr="data-nombre=${a.nombre}" th:text="${a.nombre}">Frejoles</option>
+                            </select>
+                        </template>
+                        <template data-molde-guarnicion>
+                            <select data-chips-compacto data-chips="sparkles" data-chips-ninguno>
+                                <option value="">Sin guarnición</option>
+                                <option th:each="a : ${opciones.guarniciones}" th:value="${a.id}" th:attr="data-nombre=${a.nombre}" th:text="${a.nombre}">Papas fritas</option>
+                            </select>
+                        </template>
+                    </div>
+                    <!-- Para llevar: en una mesa se activa; en un pedido para llevar siempre está -->
+                    <div class="llevar-opciones">
+                        <input type="hidden" name="paraLlevar" value="true" th:if="${pedido.tipo.name() == 'LLEVAR'}">
+                        <!-- Dónde se come: siempre a la vista, un toque y listo -->
+                        <div class="llevar-parte" data-llevar-parte th:if="${pedido.tipo.name() != 'LLEVAR'}" role="radiogroup" aria-label="Dónde se come">
+                            <label class="opcion-llevar"><input type="radio" name="llevarParte" value="AQUI" checked>
+                                <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#utensils"/></svg>Todo aquí</span></label>
+                            <label class="opcion-llevar"><input type="radio" name="llevarParte" value="TODO">
+                                <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>Todo para llevar</span></label>
+                            <label class="opcion-llevar"><input type="radio" name="llevarParte" value="SEGUNDO">
+                                <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#package"/></svg>Solo el segundo para llevar</span></label>
+                            <label class="opcion-llevar"><input type="radio" name="llevarParte" value="ENTRADA">
+                                <span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#soup"/></svg>Solo la entrada para llevar</span></label>
+                        </div>
+                        <fieldset class="extras-bolsa" data-extras th:hidden="${pedido.tipo.name() != 'LLEVAR'}">
+                            <legend>Qué va en la bolsa <small>(gratis)</small></legend>
+                            <div class="chips">
+                                <label th:each="x : ${opciones.extrasLlevar}" class="chip-check">
+                                    <input type="checkbox" name="extras" th:value="${x}">
+                                    <span><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg><th:block th:text="${x}">Cubiertos</th:block></span>
+                                </label>
+                            </div>
+                        </fieldset>
+                    </div>
+                    <!-- Así va a salir en la comanda, con el precio -->
+                    <div class="armado" data-armado hidden aria-live="polite">
+                        <div class="armado-cab">
+                            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#receipt"/></svg>
+                            <small>Así sale en la comanda</small>
+                            <button type="button" class="armado-limpiar" data-limpiar-menu>
+                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg>Limpiar</button>
+                        </div>
+                        <ul class="armado-lineas"></ul>
+                        <div class="armado-total"><span></span><strong class="num"></strong></div>
+                    </div>
+                    <div class="form-pie">
+                        <p class="ayuda" style="margin:0">Una entrada sola, un segundo solo o un plato a la carta se cobra a su precio.</p>
+                        <button class="btn" type="submit">
+                            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#list-plus"/></svg>Enviar a cocina</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Productos sueltos -->
+            <section class="panel" id="panel-suelto" role="tabpanel" hidden>
+                <!-- Bebidas y adicionales: con contador, varios de una vez -->
+                <div class="panel-cab">
+                    <h2>Bebidas y adicionales <small class="h2-ayuda">toca una vez por cada uno</small></h2>
+                </div>
+                <form th:action="@{/mozo/pedido/{id}/sueltos(id=${pedido.id})}" method="post" data-form-rapido autocomplete="off" class="form-rapido">
+                    <select name="productoId" data-chips="cup-soda" data-contador aria-label="Bebidas y adicionales">
+                        <option value="">Elige</option>
+                        <optgroup th:each="s : ${opciones.sueltos}" th:if="${s.codigo == 'BEBIDA' or s.codigo == 'ADICIONAL'}" th:label="${s.nombre}"
+                                  th:attr="data-icono=${s.codigo == 'BEBIDA' ? 'cup-soda' : 'circle-plus'}">
+                            <option th:each="p : ${s.productos}" th:if="${!p.llevaPresa and !p.llevaCarne}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                    th:attr="data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-precio=${p.precio}"
+                                    th:text="${p.nombreConUnidades}">Inca Kola 600 ml</option>
+                        </optgroup>
+                    </select>
+                    <!-- Lo contado, cada uno con su "+ Nota" -->
+                    <ul class="armado-lineas rapido-lineas" data-rapido-lineas hidden></ul>
+                    <div class="form-pie">
+                        <input type="hidden" name="paraLlevar" value="true" th:if="${pedido.tipo.name() == 'LLEVAR'}">
+                        <strong class="rapido-total num" data-rapido-total hidden></strong>
+                        <button class="btn" type="submit">
+                            <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#list-plus"/></svg>Agregar</button>
+                    </div>
+                </form>
+
+            </section>
+        </div>
+
+        <!-- ===== La comanda (se actualiza en tiempo real) ===== -->
+        <aside class="lado-comanda" id="comanda" aria-label="Pedido">
+            <div id="zona-lineas" data-vivo>
+                <div th:fragment="lineas">
+                    <!-- Lo pedido suelto que un plato nuevo completaría como menú (sopa sola + segundo después).
+                         Lo usa el resumen de "Agregar" para mostrar el precio de menú antes de enviar. -->
+                    <div hidden data-sueltos-para-menu>
+                        <i th:each="d : ${lineas}"
+                           th:if="${d.tipoLinea.name() == 'SUELTO' and d.estado.name() != 'ANULADO'
+                                    and (d.producto.categoria.codigo == 'ENTRADA'
+                                         or (d.producto.categoria.codigo == 'SEGUNDO' and (d.estado.name() == 'PENDIENTE' or d.estado.name() == 'EN_PREPARACION')))}"
+                           th:attr="data-tipo=${d.producto.categoria.codigo},data-nombre=${d.producto.nombre},data-cant=${d.cantidad},data-precio=${d.precioUnitario},data-recargo=${d.producto.recargoMenu},data-dobles=${d.dobles},data-llevar=${d.paraLlevar}"></i>
+                    </div>
+                    <article class="comanda"th:classappend="${pedido.tipo.name() == 'LLEVAR'} ? 'es-llevar'">
+                        <div class="comanda-papel">
+                            <div class="comanda-cab">
+                                <span class="comanda-titulo" th:text="${etiqueta}">Mesa A3</span>
+                                <span class="tag tag-llevar" th:if="${pedido.tipo.name() == 'LLEVAR'}">
+                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>Para llevar</span>
+                                <span class="recibo-fecha num" th:text="'#' + ${pedido.id}">#4</span>
+                            </div>
+                            <p class="comanda-obs" th:if="${pedido.observacion != null}">
+                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#merge"/></svg>
+                                <span th:text="${pedido.observacion}">Incluye la Mesa B2.</span></p>
+
+                            <div class="comanda-vacia" th:if="${lineas.isEmpty()}">
+                                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#receipt"/></svg>
+                                <p>Aún no hay nada.<br>Agrega un menú o un producto.</p>
+                            </div>
+
+                            <!-- Como en la cocina: entradas, segundos, a la carta y bebidas por separado.
+                                 Cada plato se cambia o se quita solo (sin borrar todo el menú). -->
+                            <th:block th:unless="${lineas.isEmpty()}"
+                                      th:with="abierto=${pedido.estado.name() == 'ABIERTO'},
+                                               entradas=${lineas.?[estado.name() != 'ANULADO' and ((tipoLinea.name() == 'MENU' and entrada != null) or producto.categoria.codigo == 'ENTRADA')]},
+                                               segundos=${lineas.?[estado.name() != 'ANULADO' and (tipoLinea.name() == 'MENU' or producto.categoria.codigo == 'SEGUNDO')]},
+                                               carta=${lineas.?[estado.name() != 'ANULADO' and tipoLinea.name() != 'MENU' and producto.categoria.codigo == 'CARTA']},
+                                               otros=${lineas.?[estado.name() != 'ANULADO' and tipoLinea.name() != 'MENU' and producto.categoria.codigo != 'ENTRADA' and producto.categoria.codigo != 'SEGUNDO' and producto.categoria.codigo != 'CARTA']},
+                                               quitados=${lineas.?[estado.name() == 'ANULADO']}">
+
+                            <!-- ===== Entradas ===== -->
+                            <section class="comanda-seccion" th:unless="${entradas.isEmpty()}">
+                                <h3 class="comanda-sec-titulo"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#soup"/></svg>Entradas</h3>
+                                <ul class="lineas">
+                                    <li th:each="d : ${entradas}" class="linea"
+                                        th:with="enMenu=${d.tipoLinea.name() == 'MENU' and d.entrada != null}"
+                                        th:attr="data-clave=${d.id} + '-e-' + ${d.estado.name()} + ${d.entradaLista}">
+                                        <span class="linea-cant num" th:text="${d.cantidad} + '×'">1×</span>
+                                        <div class="linea-desc">
+                                            <p class="linea-plato">
+                                                <strong th:text="${enMenu} ? ${d.entrada.nombreConUnidades} : ${d.producto.nombreConUnidades}">Sopa de la casa</strong>
+                                                <span class="tag tag-llevar" th:if="${enMenu ? d.entradaLlevar : d.paraLlevar}">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>Para llevar</span>
+                                            </p>
+                                            <small class="linea-del-menu" th:if="${enMenu}" th:text="'Menú con ' + ${d.producto.nombreConUnidades}">Menú con Milanesa</small>
+                                            <em class="nota" th:if="${!enMenu and d.nota != null and !#strings.isEmpty(d.nota)}">
+                                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg>
+                                                <th:block th:text="${d.nota}">Bien caliente</th:block></em>
+                                        </div>
+                                        <div class="linea-der">
+                                            <span class="linea-importe num" th:unless="${enMenu}"
+                                                  th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario * d.cantidad, 1, 'NONE', 2, 'POINT')}">S/ 5.00</span>
+                                            <th:block th:if="${enMenu}">
+                                                <span class="estado estado-listo" th:if="${d.entradaLista and d.estado.name() != 'ENTREGADO'}">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#bell-ring"/></svg>¡Lista!</span>
+                                                <span class="estado estado-entregado" th:if="${d.estado.name() == 'ENTREGADO'}">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check-check"/></svg>Entregada</span>
+                                                <span class="estado estado-pendiente" th:if="${!d.entradaLista and d.estado.name() != 'ENTREGADO'}">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#clock"/></svg>En cola</span>
+                                            </th:block>
+                                            <th:block th:unless="${enMenu}"><span th:replace="~{fragments/layout :: estadoLinea(${d})}"></span></th:block>
+                                        </div>
+                                        <div class="linea-acciones" th:if="${abierto}">
+                                            <th:block th:if="${enMenu}">
+                                                <th:block th:if="${d.estado.name() != 'ENTREGADO'}"><button th:replace="~{fragments/layout :: botonEditarLinea(${d}, 'entrada', 'Cambiar')}"></button></th:block>
+                                                <form th:replace="~{fragments/layout :: botonQuitar(${d}, 'entrada')}"></form>
+                                            </th:block>
+                                            <th:block th:unless="${enMenu}">
+                                                <form th:if="${d.estado.name() == 'LISTO'}" th:action="@{/mozo/detalle/{id}/entregar(id=${d.id})}" method="post">
+                                                    <input type="hidden" name="pedidoId" th:value="${pedido.id}">
+                                                    <button class="btn btn-verde btn-peq" type="submit">
+                                                        <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#hand-platter"/></svg>Entregado</button>
+                                                </form>
+                                                <th:block th:if="${d.estado.name() != 'ENTREGADO'}"><button th:replace="~{fragments/layout :: botonEditarLinea(${d}, 'plato', 'Cambiar')}"></button></th:block>
+                                                <form th:replace="~{fragments/layout :: botonQuitar(${d}, 'todo')}"></form>
+                                            </th:block>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </section>
+
+                            <!-- ===== Segundos ===== -->
+                            <section class="comanda-seccion" th:unless="${segundos.isEmpty()}">
+                                <h3 class="comanda-sec-titulo"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#utensils"/></svg>Segundos</h3>
+                                <ul class="lineas">
+                                    <li th:each="d : ${segundos}" class="linea"
+                                        th:with="enMenu=${d.tipoLinea.name() == 'MENU' and d.entrada != null}"
+                                        th:attr="data-clave=${d.id} + '-s-' + ${d.estado.name()}">
+                                        <span class="linea-cant num" th:text="${d.cantidad} + '×'">1×</span>
+                                        <div class="linea-desc">
+                                            <div th:replace="~{fragments/layout :: platoLinea(${d})}"></div>
+                                            <small class="linea-del-menu" th:if="${enMenu}" th:text="'Menú con ' + ${d.entrada.nombreConUnidades}">Menú con Sopa de la casa</small>
+                                        </div>
+                                        <div class="linea-der">
+                                            <span class="linea-importe num"
+                                                  th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario * d.cantidad, 1, 'NONE', 2, 'POINT')}">S/ 15.00</span>
+                                            <span th:replace="~{fragments/layout :: estadoLinea(${d})}"></span>
+                                        </div>
+                                        <div class="linea-acciones" th:if="${abierto}">
+                                            <form th:if="${d.estado.name() == 'LISTO'}" th:action="@{/mozo/detalle/{id}/entregar(id=${d.id})}" method="post">
+                                                <input type="hidden" name="pedidoId" th:value="${pedido.id}">
+                                                <button class="btn btn-verde btn-peq" type="submit">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#hand-platter"/></svg>Entregado</button>
+                                            </form>
+                                            <th:block th:if="${d.estado.name() != 'ENTREGADO'}"><button th:replace="~{fragments/layout :: botonEditarLinea(${d}, 'segundo', 'Editar')}"></button></th:block>
+                                            <form th:replace="~{fragments/layout :: botonQuitar(${d}, ${enMenu ? 'segundo' : 'todo'})}"></form>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </section>
+
+                            <!-- ===== Platos a la carta ===== -->
+                            <section class="comanda-seccion" th:unless="${carta.isEmpty()}">
+                                <h3 class="comanda-sec-titulo"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#chef-hat"/></svg>A la carta</h3>
+                                <ul class="lineas">
+                                    <li th:each="d : ${carta}" class="linea" th:attr="data-clave=${d.id} + '-c-' + ${d.estado.name()}">
+                                        <span class="linea-cant num" th:text="${d.cantidad} + '×'">1×</span>
+                                        <div class="linea-desc"><div th:replace="~{fragments/layout :: platoLinea(${d})}"></div></div>
+                                        <div class="linea-der">
+                                            <span class="linea-importe num"
+                                                  th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario * d.cantidad, 1, 'NONE', 2, 'POINT')}">S/ 20.00</span>
+                                            <span th:replace="~{fragments/layout :: estadoLinea(${d})}"></span>
+                                        </div>
+                                        <div class="linea-acciones" th:if="${abierto}">
+                                            <form th:if="${d.estado.name() == 'LISTO'}" th:action="@{/mozo/detalle/{id}/entregar(id=${d.id})}" method="post">
+                                                <input type="hidden" name="pedidoId" th:value="${pedido.id}">
+                                                <button class="btn btn-verde btn-peq" type="submit">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#hand-platter"/></svg>Entregado</button>
+                                            </form>
+                                            <th:block th:if="${d.estado.name() != 'ENTREGADO'}"><button th:replace="~{fragments/layout :: botonEditarLinea(${d}, 'plato', 'Editar')}"></button></th:block>
+                                            <form th:replace="~{fragments/layout :: botonQuitar(${d}, 'todo')}"></form>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </section>
+
+                            <!-- ===== Bebidas y otros ===== -->
+                            <section class="comanda-seccion" th:unless="${otros.isEmpty()}">
+                                <h3 class="comanda-sec-titulo"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#cup-soda"/></svg>Bebidas y adicionales</h3>
+                                <ul class="lineas">
+                                    <li th:each="d : ${otros}" class="linea" th:attr="data-clave=${d.id} + '-o-' + ${d.estado.name()}">
+                                        <span class="linea-cant num" th:text="${d.cantidad} + '×'">1×</span>
+                                        <div class="linea-desc"><div th:replace="~{fragments/layout :: platoLinea(${d})}"></div></div>
+                                        <div class="linea-der">
+                                            <span class="linea-importe num"
+                                                  th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario * d.cantidad, 1, 'NONE', 2, 'POINT')}">S/ 4.00</span>
+                                            <span th:replace="~{fragments/layout :: estadoLinea(${d})}"></span>
+                                        </div>
+                                        <div class="linea-acciones" th:if="${abierto}">
+                                            <form th:if="${d.estado.name() == 'LISTO' or (d.estado.name() == 'PENDIENTE' and !d.producto.categoria.vaACocina)}"
+                                                  th:action="@{/mozo/detalle/{id}/entregar(id=${d.id})}" method="post">
+                                                <input type="hidden" name="pedidoId" th:value="${pedido.id}">
+                                                <button class="btn btn-verde btn-peq" type="submit">
+                                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#hand-platter"/></svg>Entregado</button>
+                                            </form>
+                                            <th:block th:if="${d.estado.name() != 'ENTREGADO'}"><button th:replace="~{fragments/layout :: botonEditarLinea(${d}, 'todo', 'Editar')}"></button></th:block>
+                                            <form th:replace="~{fragments/layout :: botonQuitar(${d}, 'todo')}"></form>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </section>
+
+                            <!-- Lo que se quitó (no se cobra) -->
+                            <details class="comanda-quitados" th:unless="${quitados.isEmpty()}">
+                                <summary th:text="'Quitados (' + ${quitados.size()} + ')'">Quitados (1)</summary>
+                                <ul class="lineas">
+                                    <li th:each="d : ${quitados}" class="linea anulada" th:attr="data-clave=${d.id} + '-x'">
+                                        <span class="linea-cant num" th:text="${d.cantidad} + '×'">1×</span>
+                                        <div th:replace="~{fragments/layout :: descripcionLinea(${d})}"></div>
+                                        <div class="linea-der">
+                                            <span class="linea-importe num"
+                                                  th:text="'S/ ' + ${#numbers.formatDecimal(d.precioUnitario * d.cantidad, 1, 'NONE', 2, 'POINT')}">S/ 2.00</span>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </details>
+                            </th:block>
+
+                            <div th:replace="~{fragments/layout :: delivery(${pedido}, 'mozo')}"></div>
+                            <div class="comanda-total">
+                                <span>Total</span>
+                                <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(pedido.total, 1, 'NONE', 2, 'POINT')}">S/ 0.00</strong>
+                            </div>
+                            <!-- Lo que ya pagaron (cuenta dividida) y lo que falta -->
+                            <div class="comanda-pagos" th:if="${!pagos.isEmpty()}">
+                                <div class="cp-pago" th:each="pg : ${pagos}">
+                                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#banknote"/></svg>
+                                    <span th:text="${pg.creadoEn != null} ? 'Pagó a las ' + ${#temporals.format(pg.creadoEn, 'HH:mm')} : 'Pagó'">Pagó a las 13:40</span>
+                                    <strong class="num" th:text="'− S/ ' + ${#numbers.formatDecimal(pg.monto, 1, 'NONE', 2, 'POINT')}">− S/ 20.00</strong>
+                                </div>
+                                <div class="cp-falta">
+                                    <span>Falta cobrar</span>
+                                    <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(cuenta.saldo, 1, 'NONE', 2, 'POINT')}">S/ 33.00</strong>
+                                </div>
+                            </div>
+                            <!-- Cobrar aquí mismo: abre el panel de cobro, sin ir a otra pantalla -->
+                            <th:block th:if="${pedido.estado.name() == 'ABIERTO' and cuenta.saldo.signum() > 0}">
+                            <!-- Cobrar de una: se cobra todo lo que falta y vuelve a Mesas -->
+                            <form th:action="@{/caja/pedido/{id}/pago(id=${pedido.id})}" method="post" class="form-cobrar">
+                                <input type="hidden" name="todo" value="true">
+                                <input type="hidden" name="volver" value="mozo">
+                                <button type="submit" class="btn btn-verde btn-bloque btn-cobrar">
+                                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg>
+                                    <span th:text="'Cobrar S/ ' + ${#numbers.formatDecimal(cuenta.saldo, 1, 'NONE', 2, 'POINT')}">Cobrar S/ 53.00</span>
+                                    <svg class="ic ic-sm flecha-cobrar" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg></button>
+                            </form>
+                            <!-- Para dar vuelto o cobrar solo una parte: el panel de antes -->
+                            <button type="button" class="cobro-dividir" data-abrir-cobro th:attr="data-saldo=${cuenta.saldo}">
+                                Dar vuelto o dividir la cuenta</button>
+                            </th:block>
+                        </div>
+                    </article>
+
+                    <!-- Celular: barra flotante con el total que lleva a la comanda -->
+                    <a class="barra-pedido" href="#comanda" th:if="${!lineas.isEmpty()}">
+                        <span><small th:text="${lineas.?[estado.name() != 'ANULADO'].size()} + ' en el pedido'">3 en el pedido</small><br>
+                            <strong class="num" th:text="'S/ ' + ${#numbers.formatDecimal(pedido.total, 1, 'NONE', 2, 'POINT')}">S/ 45.00</strong></span>
+                        <span><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#receipt"/></svg>Ver pedido</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Cambiar de mesa: pasar el pedido a otra mesa o juntar dos cuentas -->
+            <div id="zona-mesa-acciones" data-vivo>
+            <details class="panel mesa-acciones" th:if="${mesasLibres != null}">
+                <summary>
+                    <span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#arrow-right-left"/></svg></span>
+                    <span><strong>Cambiar de mesa</strong><small>Pasar a otra mesa o juntar cuentas</small></span>
+                    <svg class="ic ic-sm flecha" aria-hidden="true"><use href="/img/iconos.svg#chevron-left"/></svg>
+                </summary>
+                <div class="mesa-acciones-cuerpo">
+                <form th:action="@{/mozo/pedido/{id}/mover(id=${pedido.id})}" method="post" class="mesa-accion"
+                      th:unless="${mesasLibres.isEmpty()}">
+                    <div class="campo">
+                        <label for="mesaDestino">Pasar a otra mesa</label>
+                        <select data-chips="armchair" data-chips-compacto id="mesaDestino" name="mesaId" required>
+                            <option value="">Mesa libre</option>
+                            <option th:each="m : ${mesasLibres}" th:value="${m.id}" th:text="${m.codigo}">B2</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-sec" type="submit">
+                        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#arrow-right-left"/></svg>Pasar</button>
+                </form>
+                <form th:action="@{/mozo/pedido/{id}/juntar(id=${pedido.id})}" method="post" class="mesa-accion"
+                      th:unless="${otrasMesas.isEmpty()}"
+                      data-confirmar="Los platos y pagos de esa mesa pasan a esta cuenta, y esa mesa queda libre."
+                      data-confirmar-accion="Juntar">
+                    <div class="campo">
+                        <label for="otraMesa">Juntar con otra mesa</label>
+                        <select data-chips="merge" data-chips-compacto id="otraMesa" name="otroPedidoId" required>
+                            <option value="">Mesa ocupada</option>
+                            <option th:each="o : ${otrasMesas}" th:value="${o.id}"
+                                    th:attr="data-etiqueta=${o.mesa.codigo},data-precio=${o.total}"
+                                    th:text="${o.mesa.codigo} + ' · S/ ' + ${#numbers.formatDecimal(o.total, 1, 'NONE', 2, 'POINT')}">B5 · S/ 30.00</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-sec" type="submit">
+                        <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#merge"/></svg>Juntar</button>
+                </form>
+                <p class="ayuda" style="margin:0">Al juntar, todo queda en una sola cuenta en esta mesa.</p>
+                <p class="ayuda" style="margin:0" th:if="${mesasLibres.isEmpty() and otrasMesas.isEmpty()}">No hay otras mesas disponibles.</p>
+                </div>
+            </details>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Cobrar desde el pedido (el monto que falta lo pone JavaScript al abrir) -->
+    <dialog class="dialogo dialogo-cobro" id="dialogo-cobro" th:if="${pedido.estado.name() == 'ABIERTO'}" aria-labelledby="cobro-titulo">
+        <form th:action="@{/caja/pedido/{id}/pago(id=${pedido.id})}" method="post" data-cobro data-saldo="0" autocomplete="off">
+            <input type="hidden" name="volver" value="mozo">
+            <div class="cobro-cab">
+                <div>
+                    <h2 id="cobro-titulo">Cobrar</h2>
+                    <small th:text="${etiqueta}">Mesa A3</small>
+                </div>
+                <div class="cobro-falta"><small>Falta cobrar</small><strong class="num" data-cobro-saldo>S/ 0.00</strong></div>
+                <button type="button" class="toast-cerrar" data-cerrar-cobro aria-label="Cerrar">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg></button>
+            </div>
+            <div class="cobro-cuerpo">
+                <input type="hidden" name="metodo" value="EFECTIVO">
+                <label for="cobro-monto">Monto que recibes</label>
+                <div class="monto-envoltura">
+                    <input id="cobro-monto" name="monto" type="number" step="0.01" min="0.10" required inputmode="decimal" class="input-monto num">
+                </div>
+                <div class="montos-rapidos" data-montos-rapidos></div>
+                <div class="vuelto" data-vuelto hidden>
+                    <span>Vuelto a entregar</span>
+                    <strong class="num">S/ 0.00</strong>
+                </div>
+                <p class="ayuda" style="margin:0">Para dividir la cuenta, cobra una parte y luego el resto.</p>
+            </div>
+            <div class="dialogo-acciones">
+                <button type="button" class="btn btn-sec" data-cerrar-cobro>Cancelar</button>
+                <button type="submit" class="btn btn-verde">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Cobrar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Editar una línea ya enviada (lo llena JavaScript con los datos de la línea) -->
+    <dialog class="dialogo dialogo-editar" id="dialogo-editar" th:if="${opciones != null}" aria-labelledby="editar-titulo">
+        <form th:action="@{/mozo/detalle/0/editar}" method="post" data-form-editar autocomplete="off"
+              th:attr="data-precio-salon=${opciones.precioMenuSalon},data-precio-llevar=${opciones.precioMenuLlevar},data-extra-doble=${opciones.precioExtraDoble},data-es-llevar=${pedido.tipo.name() == 'LLEVAR'}">
+            <input type="hidden" name="pedidoId" th:value="${pedido.id}">
+            <div class="editar-cab">
+                <div>
+                    <small>Editar</small>
+                    <h2 id="editar-titulo" data-editar-titulo>Seco de pollo</h2>
+                </div>
+                <button type="button" class="toast-cerrar" data-cerrar-editar aria-label="Cerrar">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#x"/></svg></button>
+            </div>
+            <div class="editar-cuerpo">
+                <div class="campo" data-ed-fijo="cantidad">
+                    <label for="ed-cantidad">Cantidad</label>
+                    <input id="ed-cantidad" name="cantidad" type="number" min="1" max="20" value="1" required data-stepper>
+                </div>
+                <!-- Cambiar el plato por otro (otro segundo en el menú, otra entrada suelta, otro plato a la carta) -->
+                <div class="campo" data-ed-plato hidden>
+                    <label data-plato-label>Plato</label>
+                    <div data-plato-caja="SEGUNDO">
+                        <select id="ed-plato-segundo" data-chips="utensils" aria-label="Segundo" disabled>
+                            <option th:each="p : ${opciones.segundos}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                    th:attr="data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-recargo=${p.recargoMenu.signum() > 0 ? p.recargoMenu : ''},data-suelto=${p.precio},data-presa=${p.llevaPresa},data-carne=${p.llevaCarne},data-acomp=${p.llevaAcompanamiento},data-carne-extra=${p.carneAdicional},data-presas=${opciones.presasJson.get(p.id)}"
+                                    th:text="${p.nombreConUnidades}">Milanesa</option>
+                        </select>
+                    </div>
+                    <div data-plato-caja="ENTRADA">
+                        <select id="ed-plato-entrada" data-chips="soup" aria-label="Entrada" disabled>
+                            <option th:each="p : ${opciones.entradas}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                    th:attr="data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-suelto=${p.precio}"
+                                    th:text="${p.nombreConUnidades}">Sopa de la casa</option>
+                        </select>
+                    </div>
+                    <div data-plato-caja="CARTA">
+                        <select id="ed-plato-carta" data-chips="chef-hat" aria-label="Plato a la carta" disabled>
+                            <th:block th:each="s : ${opciones.sueltos}" th:if="${s.codigo == 'CARTA'}">
+                                <option th:each="p : ${s.productos}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                        th:attr="data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-precio=${p.precio},data-suelto=${p.precio},data-presa=${p.llevaPresa},data-carne=${p.llevaCarne},data-presas=${opciones.presasJson.get(p.id)}"
+                                        th:text="${p.nombreConUnidades}">Lomo saltado</option>
+                            </th:block>
+                        </select>
+                    </div>
+                </div>
+                <div class="campo" data-ed="entrada">
+                    <label for="ed-entrada" data-entrada-label>Entrada</label>
+                    <select id="ed-entrada" name="entradaId" data-chips="soup" data-chips-ninguno>
+                        <option value="">Sin entrada (segundo solo)</option>
+                        <option th:each="p : ${opciones.entradas}" th:value="${p.id}" th:disabled="${p.agotado}"
+                                th:attr="data-etiqueta=${p.nombreConUnidades},data-stock=${p.stock},data-recargo=${p.recargoMenu.signum() > 0 ? p.recargoMenu : ''}"
+                                th:text="${p.nombreConUnidades}">Sopa de la casa</option>
+                    </select>
+                </div>
+                <input type="hidden" name="conEntrada" value="">
+                <div class="campo" data-ed="presa">
+                    <label for="ed-presa">Presa</label>
+                    <select id="ed-presa" name="presaId" data-chips="drumstick">
+                        <option value="">Elige la presa</option>
+                        <option th:each="pr : ${opciones.presas}" th:value="${pr.id}" th:attr="data-nombre=${pr.nombre}" th:text="${pr.nombre}">Pierna</option>
+                    </select>
+                </div>
+                <div class="campo" data-ed="presa2">
+                    <label for="ed-presa2">Presa adicional <small>(con extra)</small></label>
+                    <select id="ed-presa2" name="presa2Id" data-chips="drumstick" data-chips-ninguno>
+                        <option value="">Sin adicional</option>
+                        <option th:each="pr : ${opciones.presas}" th:value="${pr.id}" th:attr="data-nombre=${pr.nombre}" th:text="${pr.nombre}">Pecho</option>
+                    </select>
+                </div>
+                <div class="campo" data-ed="carne">
+                    <label for="ed-carne">Carne</label>
+                    <select id="ed-carne" name="carneId" data-chips="beef">
+                        <option value="">Elige la carne</option>
+                        <option th:each="c : ${opciones.carnes}" th:value="${c.id}" th:attr="data-etiqueta=${c.nombre},data-stock=${c.stock}" th:text="${c.nombre}">Filete</option>
+                    </select>
+                </div>
+                <div class="campo" data-ed="carne2">
+                    <label for="ed-carne2">Carne adicional <small>(con extra)</small></label>
+                    <select id="ed-carne2" name="carne2Id" data-chips="beef" data-chips-ninguno>
+                        <option value="">Sin adicional</option>
+                        <option th:each="c : ${opciones.carnes}" th:value="${c.id}" th:attr="data-etiqueta=${c.nombre},data-stock=${c.stock}" th:text="${c.nombre}">Filete</option>
+                    </select>
+                </div>
+                <div class="campo" data-ed="menestra">
+                    <label for="ed-menestra">Menestra</label>
+                    <select id="ed-menestra" name="menestraId" data-chips="soup" data-chips-ninguno>
+                        <option value="">Sin menestra</option>
+                        <option th:each="a : ${opciones.menestras}" th:value="${a.id}" th:text="${a.nombre}">Frejoles</option>
+                    </select>
+                </div>
+                <div class="campo" data-ed="guarnicion">
+                    <label for="ed-guarnicion">Guarnición</label>
+                    <select id="ed-guarnicion" name="guarnicionId" data-chips="sparkles" data-chips-ninguno>
+                        <option value="">Sin guarnición</option>
+                        <option th:each="a : ${opciones.guarniciones}" th:value="${a.id}" th:text="${a.nombre}">Papas fritas</option>
+                    </select>
+                </div>
+                <div class="campo editar-llevar" th:if="${pedido.tipo.name() != 'LLEVAR'}">
+                    <label>Para llevar</label>
+                    <div class="chips">
+                        <label class="chip-check" data-ed-llevar="entrada"><input type="checkbox" data-marca="entradaLlevar">
+                            <span><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>La entrada va para llevar</span></label>
+                        <label class="chip-check" data-ed-llevar="plato"><input type="checkbox" data-marca="paraLlevar">
+                            <span><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg><b class="texto-llevar">El segundo va para llevar</b></span></label>
+                    </div>
+                    <input type="hidden" name="entradaLlevar" value="">
+                    <input type="hidden" name="paraLlevar" value="">
+                    <small class="campo-ayuda">Si el menú pasa a llevar (o deja de serlo) cambia su precio.</small>
+                </div>
+                <div class="campo" data-ed-fijo="nota">
+                    <label for="ed-nota">Nota para cocina</label>
+                    <input id="ed-nota" name="nota" type="text" maxlength="150" placeholder="Opcional: sin cebolla, poco arroz…">
+                </div>
+            </div>
+            <!-- Cuánto queda la línea con el cambio (antes de guardar) -->
+            <div class="editar-precio" data-editar-precio hidden>
+                <span>Precio</span>
+                <span class="num"><s data-precio-antes>S/ 15.00</s> <b data-precio-nuevo>S/ 16.00</b></span>
+            </div>
+            <div class="dialogo-acciones">
+                <button type="button" class="btn btn-sec" data-cerrar-editar>Cancelar</button>
+                <button type="submit" class="btn">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#save"/></svg>Guardar cambio</button>
+            </div>
+        </form>
+    </dialog>
+</main>
+
+<th:block th:replace="~{fragments/layout :: tiempoReal}"></th:block>
+<script th:inline="javascript">
+    const pedidoId = /*[[${pedido.id}]]*/ 0;
+    const urlLineas = /*[[@{/mozo/pedido/{id}/lineas(id=${pedido.id})}]]*/ '';
+
+    // --- Tiempo real: se actualiza cuando la cocina cambia algo de este pedido ---
+    const contarListos = () => document.querySelectorAll('#zona-lineas .estado-listo').length;
+    function actualizarLineas() {
+        const antes = contarListos();
+        refrescar('#zona-lineas', urlLineas).then(() => {
+            if (contarListos() > antes) {
+                sonarAviso();
+                if (window.aviso) window.aviso('Hay platos listos para llevar a la mesa.');
+            }
+        });
+    }
+    escucharCambios(['/topic/pedidos'], (canal, id) => {
+        if (String(id) === String(pedidoId)) actualizarLineas();
+    });
+    refrescarCada(60, '#zona-lineas', urlLineas);
+
+    // --- Presas: muestra cuántas quedan de cada una para el plato elegido ---
+    function mostrarPresasQueQuedan(selectPresa, json) {
+        let quedan = {};
+        try { quedan = json ? JSON.parse(json) : {}; } catch (e) { quedan = {}; }
+        selectPresa.querySelectorAll('option[data-nombre]').forEach(op => {
+            const n = quedan[op.value];   // undefined o null = sin límite
+            const agotada = n === 0;
+            op.disabled = agotada;
+            op.textContent = op.dataset.nombre
+                + (n === undefined || n === null ? '' : (agotada ? ' (no hay)' : ' (quedan ' + n + ')'));
+            if (agotada && op.selected) selectPresa.value = '';
+        });
+    }
+
+    // --- Para llevar: muestra los extras de la bolsa y el precio del menú para llevar ---
+    document.querySelectorAll('.llevar-simple').forEach(caja => {
+        const form = caja.closest('form');
+        const extras = form.querySelector('[data-extras]');
+        if (!extras) return;   // bebidas y adicionales: sin bolsa
+        const actualizar = () => {
+            const llevar = (form.querySelector('[name=paraLlevar]:checked') || {}).value === 'true';
+            extras.hidden = !llevar;
+            if (!llevar) extras.querySelectorAll('input').forEach(i => { i.checked = false; });
+        };
+        caja.addEventListener('change', actualizar);
+        actualizar();
+    });
+
+    // --- Menú: "Todo aquí / para llevar / solo segundo / solo entrada" muestra la bolsa y el precio ---
+    (function () {
+        const caja = document.querySelector('[data-llevar-parte]');
+        if (!caja) return;
+        const form = caja.closest('form');
+        const extras = form.querySelector('[data-extras]');
+        const precio = form.closest('section').querySelector('.precios-dos');
+        const actualizar = () => {
+            const valor = (form.querySelector('[name=llevarParte]:checked') || {}).value || 'AQUI';
+            const llevar = valor !== 'AQUI';
+            extras.hidden = !llevar;
+            if (!llevar) extras.querySelectorAll('input').forEach(i => { i.checked = false; });
+            // Se resalta el precio que se va a cobrar
+            if (precio) precio.querySelectorAll('[data-pm]').forEach(x =>
+                x.classList.toggle('activo', (x.dataset.pm === 'llevar') === llevar));
+        };
+        caja.addEventListener('change', actualizar);
+        actualizar();
+    })();
+
+    // --- Nota de CADA plato: "+ Nota" en cada línea de "Así sale en la comanda" ---
+    // alGuardar(texto) recibe la nota escrita ('' = sin nota).
+    function controlNota(nota, alGuardar) {
+        const caja = document.createElement('span');
+        caja.className = 'armado-nota-caja';
+        const icono = n => '<svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#' + n + '"/></svg>';
+        function pintar() {
+            caja.innerHTML = '';
+            if (nota) {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'armado-nota'; b.title = 'Cambiar la nota';
+                b.innerHTML = icono('sticky-note') + '<span></span>';
+                b.querySelector('span').textContent = nota;
+                b.addEventListener('click', editar);
+                const x = document.createElement('button');
+                x.type = 'button'; x.className = 'armado-nota-quitar'; x.setAttribute('aria-label', 'Quitar la nota');
+                x.innerHTML = icono('x');
+                x.addEventListener('click', () => alGuardar(''));
+                caja.append(b, x);
+            } else {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'armado-nota-agregar';
+                b.innerHTML = icono('plus') + 'Nota';
+                b.addEventListener('click', editar);
+                caja.append(b);
+            }
+        }
+        function editar() {
+            caja.innerHTML = '';
+            const i = document.createElement('input');
+            i.type = 'text'; i.maxLength = 150; i.className = 'armado-nota-input';
+            i.placeholder = 'Ej. sin cebolla, poco arroz'; i.value = nota || '';
+            let hecho = false;
+            const guardar = () => { if (hecho) return; hecho = true; alGuardar(i.value.trim()); };
+            i.addEventListener('keydown', e => {
+                if (e.key === 'Enter') { e.preventDefault(); guardar(); }
+                if (e.key === 'Escape') { e.preventDefault(); hecho = true; pintar(); }
+            });
+            i.addEventListener('blur', guardar);
+            // Escribir la nota no debe rearmar el resumen a cada letra
+            i.addEventListener('input', e => e.stopPropagation());
+            i.addEventListener('change', e => e.stopPropagation());
+            caja.append(i);
+            i.focus();
+        }
+        pintar();
+        return caja;
+    }
+    // Si se quita un plato contado, las notas de los que siguen se corren con él
+    function ajustarNotas(notas, antes, ahora) {
+        if (ahora.length >= antes.length) return;
+        let k = 0;
+        while (k < ahora.length && antes[k] === ahora[k]) k++;
+        notas.splice(k, antes.length - ahora.length);
+    }
+    // Campos ocultos con las notas, uno por plato y en el mismo orden ("" = sin nota)
+    function camposNotas(cont, nombre, notas, cuantos) {
+        cont.querySelectorAll('input[name="' + nombre + '"]').forEach(i => i.remove());
+        for (let i = 0; i < cuantos; i++) {
+            const inp = document.createElement('input');
+            inp.type = 'hidden'; inp.name = nombre; inp.value = notas[i] || '';
+            cont.append(inp);
+        }
+    }
+
+    // --- Presa y carne de CADA plato contado (lo usan el Menú y los Platos a la carta) ---
+    // Arma una tarjeta por cada plato que pide presa o carne, con su botón de "doble".
+    // Envía cuatro campos por cada plato tocado, en el mismo orden: presaIds, presa2Ids, carneIds, carne2Ids.
+    function porPlato(form, select, conQue, opts) {
+        const o = opts || {};
+        const cont = form.querySelector(o.cont || '[data-platos]');
+        const campo = form.querySelector(o.campo || '[data-por-plato]');
+        const nombres = o.nombres || ['presaIds', 'presa2Ids', 'carneIds', 'carne2Ids', 'menestraIds', 'guarnicionIds'];
+        const conAcomp = !!o.acomp;   // segundos: cada plato con su menestra y guarnición
+        // ...pero solo los marcados en la Carta (milanesa, filete...); tallarines o ají de gallina no
+        const llevaAcomp = op => conAcomp && op.dataset.acomp === 'true';
+        const moldeMenestra = form.querySelector('[data-molde-menestra]');
+        const moldeGuarnicion = form.querySelector('[data-molde-guarnicion]');
+        const tieneOpciones = m => m && m.content.querySelectorAll('option').length > 1;
+        const extraDoble = Number(form.dataset.extraDoble || 0);
+        const moldePresa = form.querySelector('[data-molde-presa]');
+        const moldeCarne = form.querySelector('[data-molde-carne]');
+        const soles = n => 'S/ ' + n.toFixed(2);
+        const limpio = t => (t || '').replace(/\s*\((quedan \d+|no hay)\)\s*$/, '').split(' · ')[0].trim();
+        const opcion = v => select.querySelector('option[value="' + v + '"]');
+        const nombre = op => limpio(op.dataset.etiqueta || op.dataset.nombre || op.textContent);
+        let filas = [];   // una por cada plato contado, en orden: { valor, el }
+        const valoresPlatos = document.createElement('div');
+        valoresPlatos.hidden = true;
+        form.append(valoresPlatos);
+
+        function selectDe(molde, texto) {
+            const sel = molde.content.querySelector('select').cloneNode(true);
+            sel.querySelector('option[value=""]').textContent = texto;
+            return sel;
+        }
+        // Un selector con su botón "doble" (la segunda presa o carne, con extra)
+        function bloque(tipo, op, soloExtra) {
+            const caja = document.createElement('div');
+            caja.className = 'pe-campo';
+            caja.dataset.tipo = tipo;
+            const etiqueta = document.createElement('span');
+            etiqueta.className = 'pe-label';
+            etiqueta.textContent = tipo === 'presa' ? 'Presa' : 'Carne';
+            const molde = tipo === 'presa' ? moldePresa : moldeCarne;
+            const sel = selectDe(molde, tipo === 'presa' ? 'Elige la presa' : 'Elige la carne');
+            sel.required = !soloExtra;
+            if (!soloExtra) sel.dataset.rol = tipo;
+            const doble = document.createElement('div');
+            doble.className = 'doble';
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'btn-doble';
+            boton.dataset.doble = '';
+            boton.innerHTML = '<svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg><span data-doble-texto></span>';
+            boton.querySelector('[data-doble-texto]').textContent =
+                (tipo === 'presa' ? 'Presa adicional' : 'Carne adicional') + (extraDoble ? ' (+' + soles(extraDoble) + ')' : '');
+            const cajaDoble = document.createElement('div');
+            cajaDoble.className = 'doble-caja';
+            cajaDoble.hidden = true;
+            const sel2 = selectDe(molde, tipo === 'presa' ? 'Elige la presa adicional' : 'Elige la carne adicional');
+            sel2.dataset.rol = tipo + '2';
+            cajaDoble.append(sel2);
+            doble.append(boton, cajaDoble);
+            if (soloExtra) caja.append(doble);   // milanesa, filete...: solo el botón de carne adicional
+            else caja.append(etiqueta, sel, doble);
+            if (tipo === 'presa') {
+                mostrarPresasQueQuedan(sel, op.dataset.presas);
+                mostrarPresasQueQuedan(sel2, op.dataset.presas);
+            }
+            return caja;
+        }
+        function crearFila(op) {
+            const el = document.createElement('div');
+            el.className = 'plato-eleccion';
+            const cab = document.createElement('div');
+            cab.className = 'pe-cab';
+            cab.innerHTML = '<span class="pe-num"></span><b class="pe-nombre"></b><small class="pe-con"></small>';
+            cab.querySelector('.pe-nombre').textContent = nombre(op);
+            el.append(cab);
+            if (op.dataset.presa === 'true') el.append(bloque('presa', op));
+            if (op.dataset.carne === 'true') el.append(bloque('carne', op));
+            else if (conAcomp && op.dataset.carneExtra === 'true') el.append(bloque('carne', op, true));
+            if (llevaAcomp(op) && tieneOpciones(moldeMenestra)) el.append(bloqueAcomp('menestra', 'Menestra', moldeMenestra));
+            if (llevaAcomp(op) && tieneOpciones(moldeGuarnicion)) el.append(bloqueAcomp('guarnicion', 'Guarnición', moldeGuarnicion));
+            // Nota para cocina de ESTE plato (sin cebolla, poco arroz...)
+            if (o.notas) {
+                const nota = document.createElement('label');
+                nota.className = 'pe-nota';
+                nota.innerHTML = '<span class="pe-label">Nota para cocina</span>'
+                    + '<span class="con-icono"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg>'
+                    + '<input type="text" maxlength="150" autocomplete="off" placeholder="Opcional: sin cebolla, poco arroz…"></span>';
+                const input = nota.querySelector('input');
+                input.addEventListener('input', e => {
+                    e.stopPropagation();
+                    const i = filas.findIndex(f => f.el === el);
+                    if (i < 0) return;
+                    o.notas()[i] = input.value.trim();
+                    if (o.alCambiarNota) o.alCambiarNota();
+                });
+                input.addEventListener('change', e => e.stopPropagation());
+                // Enter no envía el pedido
+                input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+                el.append(nota);
+            }
+            return el;
+        }
+        // Menestra o guarnición del plato ("Sin menestra" ya viene elegido)
+        function bloqueAcomp(rol, texto, molde) {
+            const caja = document.createElement('div');
+            caja.className = 'pe-campo pe-acomp';
+            const etiqueta = document.createElement('span');
+            etiqueta.className = 'pe-label';
+            etiqueta.textContent = texto;
+            const sel = molde.content.querySelector('select').cloneNode(true);
+            sel.dataset.rol = rol;
+            caja.append(etiqueta, sel);
+            return caja;
+        }
+        // Con notas, cada plato tiene su tarjeta (aunque no tenga nada que elegir) para ponerle su nota
+        const necesita = op => op && (!!o.notas || llevaAcomp(op) || op.dataset.presa === 'true' || op.dataset.carne === 'true');
+
+        function construir() {
+            const S = (select && select._secuencia) || [];
+            const viejas = filas.filter(f => f.el).map(f => Object.assign({ usada: false }, f));
+            filas = S.map(v => {
+                const op = opcion(v);
+                if (!necesita(op)) return { valor: v, el: null };
+                // Se reusa la tarjeta del mismo plato para no perder lo que ya se eligió
+                const vieja = viejas.find(f => !f.usada && f.valor === v);
+                if (vieja) { vieja.usada = true; return { valor: v, el: vieja.el }; }
+                return { valor: v, el: crearFila(op), nueva: true };
+            });
+            viejas.filter(f => !f.usada).forEach(f => f.el.remove());
+            let n = 0;
+            filas.forEach((f, i) => {
+                if (!f.el) return;
+                n++;
+                f.el.querySelector('.pe-num').textContent = n;
+                f.el.querySelector('.pe-con').textContent = conQue ? conQue(i) : '';
+                cont.append(f.el);   // en el orden en que se tocaron
+                if (f.nueva && window.mejorar) { window.mejorar(f.el); delete f.nueva; }
+            });
+            campo.hidden = n === 0;
+            valores();
+            pintarNotas();
+            return S;
+        }
+        // La nota de cada tarjeta, la misma que sale en "Así sale en la comanda"
+        function pintarNotas() {
+            if (!o.notas) return;
+            filas.forEach((f, i) => {
+                if (!f.el) return;
+                const input = f.el.querySelector('.pe-nota input');
+                if (!input || input === document.activeElement) return;   // no interrumpir si está escribiendo
+                const v = o.notas()[i] || '';
+                if (input.value !== v) input.value = v;
+            });
+        }
+
+        // Lo elegido en el plato i: ids y nombres
+        function eleccion(i) {
+            const f = filas[i];
+            const leer = rol => {
+                const sel = f && f.el && f.el.querySelector('select[data-rol="' + rol + '"]');
+                if (!sel || !sel.value) return null;
+                if (rol.endsWith('2') && sel.closest('.doble-caja').hidden) return null;
+                return { id: sel.value, nombre: limpio((sel.selectedOptions[0].dataset.nombre || sel.selectedOptions[0].textContent)) };
+            };
+            return { presa: leer('presa'), presa2: leer('presa2'), carne: leer('carne'), carne2: leer('carne2'),
+                     menestra: leer('menestra'), guarnicion: leer('guarnicion') };
+        }
+        const clave = el => [el.presa, el.presa2, el.carne, el.carne2, el.menestra, el.guarnicion].map(x => x ? x.id : '').join(',');
+        const dobles = el => (el.presa2 ? 1 : 0) + (el.carne2 ? 1 : 0);
+
+        // Campos ocultos: uno de cada por segundo, en el mismo orden (vacío = no aplica)
+        function valores() {
+            valoresPlatos.innerHTML = '';
+            filas.forEach((f, i) => {
+                const el = eleccion(i);
+                // (sin doble corchete seguido: Thymeleaf lo toma como expresión)
+                const campos = [ [nombres[0], el.presa], [nombres[1], el.presa2], [nombres[2], el.carne], [nombres[3], el.carne2],
+                                 [nombres[4], el.menestra], [nombres[5], el.guarnicion] ];
+                campos.filter(([n]) => n).forEach(([n, x]) => {
+                    const inp = document.createElement('input');
+                    inp.type = 'hidden'; inp.name = n; inp.value = x ? x.id : '';
+                    valoresPlatos.append(inp);
+                });
+            });
+        }
+
+        form.addEventListener('submit', valores);
+        return { construir, eleccion, clave, dobles, valores, nombre, pintarNotas };
+    }
+
+    // --- Menú con contador: arma las parejas igual que el servidor y muestra cómo sale y cuánto cuesta ---
+    (function () {
+        const form = document.querySelector('[data-form-menu]');
+        if (!form) return;
+        const selEntrada = form.querySelector('#entradaId');
+        const selSegundo = form.querySelector('#segundoId');
+        const caja = form.querySelector('[data-armado]');
+        const esLlevar = form.dataset.esLlevar === 'true';
+        const soles = n => 'S/ ' + n.toFixed(2);
+        const limpio = t => (t || '').replace(/\s*\((quedan \d+|no hay)\)\s*$/, '').split(' · ')[0].trim();
+        const opcion = (sel, v) => sel.querySelector('option[value="' + v + '"]');
+        const nombre = op => limpio(op.dataset.etiqueta || op.dataset.nombre || op.textContent);
+        const minuscula = t => /^.[A-ZÁÉÍÓÚÑ]/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+        const elegido = n => {
+            const sel = form.querySelector('[name="' + n + '"]');
+            return sel && sel.value ? nombre(sel.selectedOptions[0]) : null;
+        };
+        const secuencia = sel => (sel && sel._secuencia) || [];
+
+        // ---- Presa y carne de CADA segundo (4 tallarines = 4 tarjetas, cada uno con su carne) ----
+        const extraDoble = Number(form.dataset.extraDoble || 0);
+        const pp = porPlato(form, selSegundo, i => {
+            const E = secuencia(selEntrada);
+            return i < E.length ? '· con ' + nombre(opcion(selEntrada, E[i])) : '· solo';
+        }, { acomp: true, notas: () => notasMenu, alCambiarNota: () => armar() });
+        const eleccion = pp.eleccion, clave = pp.clave, dobles = pp.dobles, valoresDePlatos = pp.valores;
+        function construirPlatos() {
+            const S = pp.construir();
+            form.querySelectorAll('.solo-con-segundo').forEach(c => { c.hidden = S.length === 0; });
+        }
+        // Platos a la carta (Lomo saltado...): con contador y, si piden, su presa o carne
+        const selCarta = form.querySelector('#cartaId');
+        const ppCarta = selCarta ? porPlato(form, selCarta, null, {
+            cont: '[data-platos-carta]', campo: '[data-por-plato-carta]',
+            nombres: ['cartaPresaIds', 'cartaPresa2Ids', 'cartaCarneIds', 'cartaCarne2Ids'],
+            notas: () => notasCarta, alCambiarNota: () => armar() }) : null;
+        // Lo adicional va siempre al final: "Lomo saltado + carne adicional", "Tallarín saltado (pierna) + pecho adicional"
+        function adicionales(el) {
+            let t = '';
+            if (el.presa2) t += ' + ' + el.presa2.nombre.toLowerCase() + ' adicional';
+            if (el.carne2) t += ' + ' + minuscula(el.carne2.nombre) + ' adicional';
+            return t;
+        }
+        function platoCarta(op, el) {
+            let t = nombre(op);
+            if (el.presa) t += ' (' + el.presa.nombre.toLowerCase() + ')';
+            if (el.carne) {
+                const yaCon = (' ' + t.toLowerCase() + ' ').includes(' con ');
+                t += (yaCon ? ' y ' : ' con ') + minuscula(el.carne.nombre);
+            }
+            return t + adicionales(el);
+        }
+
+        // "Tallarines verdes con filete y papas fritas + milanesa adicional"; "Seco de pollo (pierna) + pecho adicional"
+        function acompanamiento(op, i) {
+            const segundoNombre = nombre(op);
+            const el = eleccion(i);
+            let t = segundoNombre;
+            if (el.presa) t += ' (' + el.presa.nombre.toLowerCase() + ')';
+            const partes = [el.carne && el.carne.nombre, el.menestra && el.menestra.nombre, el.guarnicion && el.guarnicion.nombre].filter(Boolean).map(minuscula);
+            if (partes.length) {
+                const yaCon = (' ' + segundoNombre.toLowerCase() + ' ').includes(' con ');
+                const ultimo = partes.pop();
+                t += (yaCon ? ' y ' : ' con ') + (partes.length ? partes.join(', ') + (yaCon ? ', ' : ' y ') : '') + ultimo;
+            }
+            return t + adicionales(el);
+        }
+
+        // Notas: una por plato del menú (en el orden de los platos) y una por plato a la carta
+        const notasMenu = [], notasCarta = [];
+        let antesE = [], antesS = [], antesC = [];
+        const contNotas = document.createElement('div');
+        contNotas.hidden = true;
+        form.append(contNotas);
+
+        function armar() {
+            const E = secuencia(selEntrada), S = secuencia(selSegundo), C = secuencia(selCarta);
+            if (S.join() !== antesS.join()) ajustarNotas(notasMenu, antesS, S);
+            else if (E.join() !== antesE.join() && E.length > S.length) ajustarNotas(notasMenu, antesE, E);
+            ajustarNotas(notasCarta, antesC, C);
+            if (!E.length && !S.length) notasMenu.length = 0;
+            if (!C.length) notasCarta.length = 0;
+            antesE = E.slice(); antesS = S.slice(); antesC = C.slice();
+            camposNotas(contNotas, 'notas', notasMenu, Math.max(E.length, S.length));
+            camposNotas(contNotas, 'cartaNotas', notasCarta, C.length);
+            pp.pintarNotas();
+            if (ppCarta) ppCarta.pintarNotas();
+            if (!E.length && !S.length && !C.length) { caja.hidden = true; return; }
+            const parteSel = form.querySelector('[name=llevarParte]:checked');
+            const parte = esLlevar ? 'TODO' : (parteSel ? parteSel.value : 'AQUI');
+            const marcado = esLlevar || parte !== 'AQUI';
+            const entradaLlevar = marcado && parte !== 'SEGUNDO';
+            const segundoLlevar = marcado && parte !== 'ENTRADA';
+            const llevar = entradaLlevar || segundoLlevar;
+            const precioMenu = Number(llevar ? form.dataset.precioLlevar : form.dataset.precioSalon);
+            const lineas = new Map();
+            // Platos iguales con la misma nota van juntos (2×); con distinta nota, cada uno en su línea
+            const sumar = (clave, datos, slot, notas) => {
+                const nota = notas[slot] || '';
+                const k = clave + '|' + nota;
+                const l = lineas.get(k);
+                if (l) { l.cant++; l.slots.push(slot); }
+                else lineas.set(k, Object.assign({ cant: 1, slots: [slot], notas, nota }, datos));
+            };
+            const n = Math.min(E.length, S.length);
+            for (let i = 0; i < n; i++) {
+                const e = opcion(selEntrada, E[i]), g = opcion(selSegundo, S[i]), el = eleccion(i);
+                sumar('m' + E[i] + ':' + S[i] + ':' + clave(el), {
+                    entrada: nombre(e), plato: acompanamiento(g, i),
+                    precio: precioMenu + Number(e.dataset.recargo || 0) + Number(g.dataset.recargo || 0) + extraDoble * dobles(el), menu: true }, i, notasMenu);
+            }
+            // Lo que sobra completa lo ya pedido suelto (igual que en el servidor): se suma solo la diferencia
+            // para llegar al precio del menú, porque lo pedido antes ya está en la cuenta
+            const yaPedidos = tipo => [...document.querySelectorAll('[data-sueltos-para-menu] i[data-tipo="' + tipo + '"]')]
+                .flatMap(x => Array(Number(x.dataset.cant || 1)).fill({ nombre: x.dataset.nombre, precio: Number(x.dataset.precio || 0),
+                    recargo: Number(x.dataset.recargo || 0), dobles: Number(x.dataset.dobles || 0), llevar: x.dataset.llevar === 'true' }));
+            const menuDe = conLlevar => Number(conLlevar || esLlevar ? form.dataset.precioLlevar : form.dataset.precioSalon);
+            const segundosYa = E.length > n ? yaPedidos('SEGUNDO') : [];
+            const entradasYa = S.length > n ? yaPedidos('ENTRADA') : [];
+            for (let i = n; i < E.length; i++) {
+                const e = opcion(selEntrada, E[i]);
+                const ya = segundosYa.shift();
+                if (ya) {
+                    sumar('xe' + i, { entrada: nombre(e), plato: ya.nombre, menu: true, completa: 'el segundo ya estaba pedido',
+                        precio: menuDe(entradaLlevar || ya.llevar) + Number(e.dataset.recargo || 0) + ya.recargo + extraDoble * ya.dobles - ya.precio }, i, notasMenu);
+                    continue;
+                }
+                sumar('e' + E[i], { entrada: nombre(e), plato: null, precio: Number(e.dataset.suelto || 0), sinTarjeta: true }, i, notasMenu);
+            }
+            for (let i = n; i < S.length; i++) {
+                const g = opcion(selSegundo, S[i]), el = eleccion(i);
+                const ya = entradasYa.shift();
+                if (ya) {
+                    sumar('xs' + i, { entrada: ya.nombre, plato: acompanamiento(g, i), menu: true, completa: 'la entrada ya estaba pedida',
+                        precio: menuDe(segundoLlevar || ya.llevar) + ya.recargo + Number(g.dataset.recargo || 0) + extraDoble * dobles(el) - ya.precio }, i, notasMenu);
+                    continue;
+                }
+                sumar('s' + S[i] + ':' + clave(el), { entrada: null, plato: acompanamiento(g, i),
+                    precio: Number(g.dataset.suelto || 0) + extraDoble * dobles(el) }, i, notasMenu);
+            }
+            for (let i = 0; i < C.length; i++) {
+                const c = opcion(selCarta, C[i]), el = ppCarta.eleccion(i);
+                sumar('c' + C[i] + ':' + ppCarta.clave(el), { entrada: null, plato: platoCarta(c, el), carta: true,
+                    precio: Number(c.dataset.precio || 0) + extraDoble * ppCarta.dobles(el) }, i, notasCarta);
+            }
+            const ul = caja.querySelector('.armado-lineas');
+            ul.innerHTML = '';
+            let total = 0, menus = 0;
+            lineas.forEach(l => {
+                const li = document.createElement('li');
+                const cant = document.createElement('span');
+                cant.className = 'armado-cant num';
+                cant.textContent = l.cant + '×';
+                const txt = document.createElement('span');
+                txt.className = 'armado-txt';
+                if (l.entrada) { const b = document.createElement('b'); b.textContent = l.entrada; txt.append(b); }
+                if (l.entrada && l.plato) txt.append(' + ');
+                if (l.plato) { const p = document.createElement('span'); p.className = 'armado-plato'; p.textContent = l.plato; txt.append(p); }
+                if (!l.menu) { const t = document.createElement('em'); t.textContent = l.carta ? ' (a la carta)' : (l.entrada ? ' (sola)' : ' (solo)'); txt.append(t); }
+                if (l.completa) { const t = document.createElement('em'); t.className = 'armado-completa'; t.textContent = ' · completa el menú: ' + l.completa; txt.append(t); }
+                const lleva = (l.entrada && entradaLlevar ? 1 : 0) + (l.plato && segundoLlevar ? 2 : 0);
+                if (lleva && !esLlevar) {
+                    const t = document.createElement('span');
+                    t.className = 'armado-llevar';
+                    t.textContent = lleva === 3 || (!l.menu) ? 'para llevar' : (lleva === 1 ? 'entrada para llevar' : 'segundo para llevar');
+                    txt.append(' ', t);
+                }
+                // "+ Nota": en un grupo de 2 iguales, la nota va a uno solo (se separan);
+                // cambiar una nota que ya tienen todos la cambia a todos
+                if (l.sinTarjeta) {
+                    // Entrada sola: no tiene tarjeta, la nota se pone aquí
+                    txt.append(controlNota(l.nota, texto => {
+                        if (l.nota) l.slots.forEach(i => { l.notas[i] = texto; });
+                        else l.notas[l.slots[0]] = texto;
+                        armar();
+                    }));
+                } else if (l.nota) {
+                    const n = document.createElement('span');
+                    n.className = 'armado-nota-texto';
+                    n.innerHTML = '<svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#sticky-note"/></svg><span></span>';
+                    n.querySelector('span').textContent = l.nota;
+                    txt.append(n);
+                }
+                const precio = document.createElement('span');
+                precio.className = 'armado-precio num';
+                precio.textContent = soles(l.precio * l.cant);
+                li.append(cant, txt, precio);
+                ul.append(li);
+                total += l.precio * l.cant;
+                if (l.menu) menus += l.cant;
+            });
+            caja.querySelector('.armado-total span').textContent =
+                (menus ? menus + (menus === 1 ? ' menú' : ' menús') : 'Sin menú') + ' · total';
+            caja.querySelector('.armado-total strong').textContent = soles(total);
+            caja.hidden = false;
+            caja.classList.remove('late'); void caja.offsetWidth; caja.classList.add('late');
+        }
+
+        // Al contar segundos se arman las tarjetas; al elegir presa o carne solo se actualiza el resumen
+        form.addEventListener('change', e => setTimeout(() => {
+            if (e.target === selEntrada || e.target === selSegundo) construirPlatos();
+            if (ppCarta && e.target === selCarta) ppCarta.construir();
+            valoresDePlatos();
+            if (ppCarta) ppCarta.valores();
+            armar();
+        }));
+        form.addEventListener('submit', valoresDePlatos);
+        form.querySelector('[data-limpiar-menu]').addEventListener('click', () => {
+            [selEntrada, selSegundo, selCarta].forEach(s => s && s._limpiar && s._limpiar());
+        });
+        // Sin nada contado no se envía: tiemblan las tarjetas
+        form.addEventListener('submit', e => {
+            if (secuencia(selEntrada).length || secuencia(selSegundo).length || secuencia(selCarta).length) return;
+            e.preventDefault();
+            form.querySelectorAll('.con-contador').forEach(c => { c.classList.remove('falta'); void c.offsetWidth; c.classList.add('falta'); });
+            if (window.aviso) window.aviso('Toca al menos una entrada, un segundo o un plato a la carta.', 'error');
+        });
+        // Las tarjetas se arman cuando carga app.js
+        document.addEventListener('DOMContentLoaded', () => { construirPlatos(); if (ppCarta) ppCarta.construir(); armar(); });
+    })();
+
+    // --- "Presa doble" / "Carne doble": abre la segunda elección (con extra) o la quita ---
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-doble]');
+        if (!b) return;
+        const caja = b.nextElementSibling;
+        const sel = caja.querySelector('select');
+        const abrir = caja.hidden;
+        caja.hidden = !abrir;
+        sel.required = abrir;
+        b.classList.toggle('activo', abrir);
+        b.querySelector('use').setAttribute('href', '/img/iconos.svg#' + (abrir ? 'x' : 'plus'));
+        if (!abrir && sel.value) sel.value = '';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    function cerrarDoble(raiz) {
+        raiz.querySelectorAll('.doble-caja').forEach(caja => {
+            if (caja.hidden) return;
+            caja.previousElementSibling.click();
+        });
+    }
+
+    // --- Bebidas y adicionales con contador: total y aviso si no se tocó nada ---
+    (function () {
+        const form = document.querySelector('[data-form-rapido]');
+        if (!form) return;
+        const sel = form.querySelector('select[data-contador]');
+        // Si hoy no hay bebidas ni adicionales, no se muestra
+        if (!sel.querySelector('option[value]:not([value=""])')) {
+            form.previousElementSibling.hidden = true;
+            form.hidden = true;
+            return;
+        }
+        const total = form.querySelector('[data-rapido-total]');
+        const ul = form.querySelector('[data-rapido-lineas]');
+        const notas = [];
+        let antes = [];
+        const contNotas = document.createElement('div');
+        contNotas.hidden = true;
+        form.append(contNotas);
+        function pintarRapido() {
+            const sec = sel._secuencia || [];
+            ajustarNotas(notas, antes, sec);
+            if (!sec.length) notas.length = 0;
+            antes = sec.slice();
+            camposNotas(contNotas, 'notas', notas, sec.length);
+            const op = v => sel.querySelector('option[value="' + v + '"]') || { dataset: {} };
+            const suma = sec.reduce((t, v) => t + Number(op(v).dataset.precio || 0), 0);
+            total.hidden = sec.length === 0;
+            total.textContent = sec.length + (sec.length === 1 ? ' producto · S/ ' : ' productos · S/ ') + suma.toFixed(2);
+            // Una línea por producto (y por nota distinta)
+            const lineas = new Map();
+            sec.forEach((v, i) => {
+                const k = v + '|' + (notas[i] || '');
+                const l = lineas.get(k);
+                if (l) { l.cant++; l.slots.push(i); }
+                else lineas.set(k, { cant: 1, slots: [i], nota: notas[i] || '', nombre: op(v).dataset.etiqueta || op(v).textContent,
+                                     precio: Number(op(v).dataset.precio || 0) });
+            });
+            ul.innerHTML = '';
+            lineas.forEach(l => {
+                const li = document.createElement('li');
+                const cant = document.createElement('span');
+                cant.className = 'armado-cant num'; cant.textContent = l.cant + '×';
+                const txt = document.createElement('span');
+                txt.className = 'armado-txt';
+                const b = document.createElement('b'); b.textContent = l.nombre; txt.append(b);
+                txt.append(controlNota(l.nota, texto => {
+                    if (l.nota) l.slots.forEach(i => { notas[i] = texto; });
+                    else notas[l.slots[0]] = texto;
+                    pintarRapido();
+                }));
+                const precio = document.createElement('span');
+                precio.className = 'armado-precio num'; precio.textContent = 'S/ ' + (l.precio * l.cant).toFixed(2);
+                li.append(cant, txt, precio);
+                ul.append(li);
+            });
+            ul.hidden = lineas.size === 0;
+        }
+        form.addEventListener('change', () => setTimeout(pintarRapido));
+        form.addEventListener('submit', e => {
+            if ((sel._secuencia || []).length) return;
+            e.preventDefault();
+            form.querySelectorAll('.con-contador').forEach(c => { c.classList.remove('falta'); void c.offsetWidth; c.classList.add('falta'); });
+            if (window.aviso) window.aviso('Toca al menos una bebida o adicional.', 'error');
+        });
+    })();
+
+    // --- Cobrar aquí mismo: el panel se abre con lo que falta ---
+    (function () {
+        const dialogo = document.getElementById('dialogo-cobro');
+        if (!dialogo) return;
+        const form = dialogo.querySelector('[data-cobro]');
+        const monto = form.querySelector('[name=monto]');
+        const rapidos = form.querySelector('[data-montos-rapidos]');
+        const soles = n => 'S/ ' + n.toFixed(2);
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-abrir-cobro]');
+            if (!b) return;
+            const saldo = Number(b.dataset.saldo || 0);
+            form.dataset.saldo = saldo.toFixed(2);
+            form.querySelector('[data-cobro-saldo]').textContent = soles(saldo);
+            monto.value = saldo.toFixed(2);
+            // Exacto y billetes que alcanzan para pagar
+            rapidos.innerHTML = '';
+            const boton = (valor, texto) => {
+                const x = document.createElement('button');
+                x.type = 'button'; x.className = 'btn btn-sec btn-peq num'; x.dataset.monto = valor; x.textContent = texto;
+                rapidos.append(x);
+            };
+            boton(saldo.toFixed(2), 'Exacto');
+            [10, 20, 50, 100, 200].filter(v => v > saldo).forEach(v => boton(v, 'S/ ' + v));
+            monto.dispatchEvent(new Event('input', { bubbles: true }));
+            dialogo.showModal();
+        });
+        dialogo.querySelectorAll('[data-cerrar-cobro]').forEach(x => x.addEventListener('click', () => dialogo.close()));
+    })();
+
+    // --- Editar una línea: abre el diálogo con lo que ya tenía ---
+    (function () {
+        const dialogo = document.getElementById('dialogo-editar');
+        if (!dialogo) return;
+        const form = dialogo.querySelector('[data-form-editar]');
+        const base = form.getAttribute('action').replace(/\/0\/editar$/, '/');
+        const poner = (sel, valor, nombre) => {
+            if (valor && !sel.querySelector('option[value="' + valor + '"]')) {
+                // Lo que ya tenía, aunque hoy ya no esté disponible
+                const op = new Option(nombre || '—', valor);
+                op.dataset.nombre = nombre || '';
+                sel.add(op, 1);
+            }
+            sel.value = valor || '';
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const mostrar = (clave, si) => {
+            const campo = dialogo.querySelector('[data-ed="' + clave + '"]');
+            campo.hidden = !si;
+            campo.querySelector('select').required = si && !['entrada', 'menestra', 'guarnicion', 'presa2', 'carne2'].includes(clave);
+            campo.querySelector('select').disabled = !si;   // si no aplica, no se envía
+        };
+        const cajaPlato = dialogo.querySelector('[data-ed-plato]');
+        let platoSel = null, iniciando = false;
+        // Ocultar sin desactivar: el campo se envía igual, con lo que ya tenía (no se pierde)
+        const ocultar = clave => {
+            const campo = dialogo.querySelector('[data-ed="' + clave + '"], [data-ed-fijo="' + clave + '"]');
+            if (campo) campo.hidden = true;
+        };
+        // Lo que pide el plato elegido (el de la línea o el nuevo, si se cambió)
+        function flags() {
+            const d = linea;
+            const op = platoSel && platoSel.selectedOptions[0];
+            if (op && op.value && op.value !== d.producto) {
+                return { presa: op.dataset.presa === 'true', carne: op.dataset.carne === 'true',
+                         acomp: op.dataset.acomp === 'true', carneExtra: op.dataset.carneExtra === 'true',
+                         presas: op.dataset.presas, nuevo: true };
+            }
+            return { presa: d.llevaPresa === 'true', carne: d.llevaCarne === 'true',
+                     acomp: d.llevaAcomp === 'true' || !!d.menestra || !!d.guarnicion,
+                     carneExtra: d.carneExtra === 'true', presas: d.presas, nuevo: false };
+        }
+        function aplicarPlato() {
+            const d = linea, f = flags();
+            const esSegundo = d.categoria === 'SEGUNDO';
+            mostrar('presa', f.presa);
+            mostrar('presa2', f.presa);
+            mostrar('carne', f.carne);
+            mostrar('carne2', f.carne || f.carneExtra);
+            mostrar('menestra', esSegundo && f.acomp);
+            mostrar('guarnicion', esSegundo && f.acomp);
+            const vacio = !f.nuevo;   // con plato nuevo se elige todo de nuevo
+            if (f.presa) {
+                const sel = form.querySelector('[name=presaId]');
+                mostrarPresasQueQuedan(sel, f.presas);
+                const sel2 = form.querySelector('[name=presa2Id]');
+                mostrarPresasQueQuedan(sel2, f.presas);
+                if (vacio) {
+                    // La presa que ya tenía siempre se puede mantener
+                    const propia = sel.querySelector('option[value="' + d.presa + '"]');
+                    if (propia) propia.disabled = false;
+                    const propia2 = sel2.querySelector('option[value="' + d.presa2 + '"]');
+                    if (propia2) propia2.disabled = false;
+                }
+                poner(sel, vacio ? d.presa : '', d.presaNombre);
+                poner(sel2, vacio ? d.presa2 : '', d.presa2Nombre);
+            }
+            if (f.carne) poner(form.querySelector('[name=carneId]'), vacio ? d.carne : '', d.carneNombre);
+            if (f.carne || f.carneExtra) poner(form.querySelector('[name=carne2Id]'), vacio ? d.carne2 : '', d.carne2Nombre);
+            if (esSegundo && f.acomp) {
+                poner(form.querySelector('[name=menestraId]'), vacio ? d.menestra : '', d.menestraNombre);
+                poner(form.querySelector('[name=guarnicionId]'), vacio ? d.guarnicion : '', d.guarnicionNombre);
+            }
+            ajustarModo();
+        }
+        // Qué se ve según lo que se tocó: "Cambiar" en una entrada del menú, "Editar" en un segundo...
+        function ajustarModo() {
+            const d = linea, modo = d.modo || 'todo';
+            const esMenu = d.tipo === 'MENU';
+            dialogo.querySelectorAll('[data-ed-fijo]').forEach(c => { c.hidden = false; });
+            if (modo === 'entrada') {
+                ['cantidad', 'presa', 'presa2', 'carne', 'carne2', 'menestra', 'guarnicion', 'nota'].forEach(ocultar);
+            } else if (modo === 'segundo' && esMenu) {
+                ocultar('entrada');   // la entrada se cambia en su propia fila
+            }
+            const llevarCampo = dialogo.querySelector('.editar-llevar');
+            if (llevarCampo) {
+                llevarCampo.querySelector('[data-ed-llevar=entrada]').hidden = !esMenu || modo === 'segundo';
+                llevarCampo.querySelector('[data-ed-llevar=plato]').hidden = modo === 'entrada';
+            }
+        }
+        cajaPlato.addEventListener('change', e => {
+            if (iniciando || e.target !== platoSel) return;
+            aplicarPlato();
+            setTimeout(calcularPrecio);
+        });
+
+        document.addEventListener('click', e => {
+            const b = e.target.closest('[data-editar]');
+            if (!b) return;
+            const d = b.dataset;
+            const modo = d.modo || 'todo';
+            linea = d;
+            iniciando = true;
+            form.action = base + d.id + '/editar';
+            delete form.dataset.enviando;
+            dialogo.querySelector('[data-editar-titulo]').textContent =
+                modo === 'entrada' ? 'Cambiar entrada' : d.plato;
+            const cant = form.querySelector('[name=cantidad]');
+            cant.value = d.cantidad;
+            cant.dispatchEvent(new Event('input', { bubbles: true }));
+            form.querySelector('[name=nota]').value = d.nota || '';
+            const esMenu = d.tipo === 'MENU';
+            const esSegundo = d.categoria === 'SEGUNDO';
+            // El plato se puede cambiar por otro de lo mismo
+            let cat = null;
+            if (modo === 'segundo' && esSegundo) cat = 'SEGUNDO';
+            else if (modo === 'plato' && (d.categoria === 'ENTRADA' || d.categoria === 'CARTA')) cat = d.categoria;
+            cajaPlato.hidden = !cat;
+            platoSel = null;
+            cajaPlato.querySelectorAll('[data-plato-caja]').forEach(c => {
+                const sel = c.querySelector('select');
+                const si = c.dataset.platoCaja === cat;
+                c.hidden = !si;
+                sel.disabled = !si;
+                if (si) { sel.name = 'productoId'; platoSel = sel; } else sel.removeAttribute('name');
+            });
+            if (platoSel) {
+                cajaPlato.querySelector('[data-plato-label]').textContent =
+                    cat === 'SEGUNDO' ? 'Segundo' : (cat === 'ENTRADA' ? 'Entrada' : 'Plato');
+                // El que ya tenía siempre se puede mantener
+                const propio = platoSel.querySelector('option[value="' + d.producto + '"]');
+                if (propio) propio.disabled = false;
+                poner(platoSel, d.producto, d.plato);
+            }
+            // La entrada del menú se cambia o se quita; a un segundo solo se le puede agregar (pasa a menú)
+            const conEntradaPosible = esMenu || esSegundo;
+            mostrar('entrada', conEntradaPosible);
+            dialogo.querySelector('[data-entrada-label]').textContent =
+                !esMenu && esSegundo ? 'Agregar entrada (pasa a menú)' : 'Entrada';
+            if (conEntradaPosible) poner(form.querySelector('[name=entradaId]'), d.entrada, d.entradaNombre);
+            const syncEntrada = () => {
+                form.querySelector('[name=conEntrada]').value = conEntradaPosible
+                    ? String(!!form.querySelector('[name=entradaId]').value) : '';
+            };
+            form.querySelector('[name=entradaId]').onchange = syncEntrada;
+            syncEntrada();
+            // Para llevar: casillas que llenan campos ocultos (true / false)
+            const llevarCampo = dialogo.querySelector('.editar-llevar');
+            if (llevarCampo) {
+                const chkEntrada = llevarCampo.querySelector('[data-marca=entradaLlevar]');
+                const chkPlato = llevarCampo.querySelector('[data-marca=paraLlevar]');
+                llevarCampo.querySelector('[data-ed-llevar=plato] .texto-llevar').textContent =
+                    esMenu ? 'El segundo va para llevar' : 'Va para llevar';
+                chkEntrada.checked = d.entradaLlevar === 'true';
+                chkPlato.checked = d.llevar === 'true';
+                const sync = () => {
+                    form.querySelector('[name=entradaLlevar]').value = esMenu ? String(chkEntrada.checked) : '';
+                    form.querySelector('[name=paraLlevar]').value = String(chkPlato.checked);
+                };
+                chkEntrada.onchange = sync;
+                chkPlato.onchange = sync;
+                sync();
+            }
+            aplicarPlato();
+            iniciando = false;
+            calcularPrecio();
+            dialogo.showModal();
+        });
+        // Precio de la línea con el cambio, antes de guardar (igual que lo calcula el servidor)
+        let linea = null;
+        const cajaPrecio = dialogo.querySelector('[data-editar-precio]');
+        const soles = n => 'S/ ' + n.toFixed(2);
+        const algoLlevar = (plato, entrada, esMenu) => plato || (esMenu && entrada);
+        function calcularPrecio() {
+            if (!linea) return;
+            const d = linea;
+            const esMenu = d.tipo === 'MENU';
+            const cant = Number(form.querySelector('[name=cantidad]').value || d.cantidad);
+            let unidad = Number(d.precio);
+            const opEntrada = form.querySelector('[name=entradaId]').selectedOptions[0];
+            const tieneEntrada = !!(opEntrada && opEntrada.value);
+            // Entrada distinta: cambia el recargo (ceviche +5)
+            if (esMenu && tieneEntrada) {
+                unidad += Number(opEntrada.dataset.recargo || 0) - Number(d.recargoEntrada || 0);
+            }
+            // Presa o carne doble
+            const doblesAntes = (d.presa2 ? 1 : 0) + (d.carne2 ? 1 : 0);
+            const v = n => { const x = form.querySelector('[name=' + n + ']'); return x && !x.disabled && x.value; };
+            const doblesAhora = (v('presa2Id') ? 1 : 0) + (v('carne2Id') ? 1 : 0);
+            unidad += Number(form.dataset.extraDoble || 0) * (doblesAhora - doblesAntes);
+            // Menú que pasa a llevar (o deja de serlo)
+            const llevarCampo = dialogo.querySelector('.editar-llevar');
+            if (esMenu && llevarCampo) {
+                const antes = algoLlevar(d.llevar === 'true', d.entradaLlevar === 'true', true);
+                const ahora = algoLlevar(form.querySelector('[name=paraLlevar]').value === 'true',
+                                         form.querySelector('[name=entradaLlevar]').value === 'true', true);
+                const dif = Number(form.dataset.precioLlevar) - Number(form.dataset.precioSalon);
+                if (antes !== ahora) unidad += ahora ? dif : -dif;
+            }
+            // Sin entrada: segundo solo a su precio. Con entrada nueva en un segundo solo: precio de menú.
+            if (esMenu && !tieneEntrada) {
+                unidad = Number(d.suelto) + Number(form.dataset.extraDoble || 0) * doblesAhora;
+            } else if (!esMenu && d.categoria === 'SEGUNDO' && tieneEntrada) {
+                const llevarAhora = form.dataset.esLlevar === 'true'
+                    || (form.querySelector('[name=paraLlevar]') || {}).value === 'true';
+                unidad = Number(llevarAhora ? form.dataset.precioLlevar : form.dataset.precioSalon)
+                    + Number(opEntrada.dataset.recargo || 0) + Number(d.recargoSegundo || 0)
+                    + Number(form.dataset.extraDoble || 0) * doblesAhora;
+            }
+            // Otro plato: cambia su recargo en el menú o su precio suelto
+            const opPlato = platoSel && platoSel.selectedOptions[0];
+            if (opPlato && opPlato.value && opPlato.value !== d.producto) {
+                if (esMenu && tieneEntrada) unidad += Number(opPlato.dataset.recargo || 0) - Number(d.recargoSegundo || 0);
+                else if (!esMenu) unidad += Number(opPlato.dataset.suelto || 0) - Number(d.suelto || 0);
+            }
+            const viejo = Number(d.precio) * Number(d.cantidad);
+            const nuevo = unidad * cant;
+            cajaPrecio.hidden = false;
+            cajaPrecio.querySelector('[data-precio-antes]').textContent = soles(viejo);
+            cajaPrecio.querySelector('[data-precio-antes]').hidden = Math.abs(viejo - nuevo) < 0.005;
+            cajaPrecio.querySelector('[data-precio-nuevo]').textContent = soles(nuevo);
+            cajaPrecio.classList.toggle('cambia', Math.abs(viejo - nuevo) >= 0.005);
+        }
+        form.addEventListener('change', () => setTimeout(calcularPrecio));
+        form.addEventListener('input', () => setTimeout(calcularPrecio));
+        dialogo.querySelectorAll('[data-cerrar-editar]').forEach(x => x.addEventListener('click', () => dialogo.close()));
+        dialogo.addEventListener('click', e => { if (e.target === dialogo) dialogo.close(); });
+    })();
+
+</script>
+</body>
+</html>

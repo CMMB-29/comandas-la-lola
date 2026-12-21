@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Caja')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('caja')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <div class="cabecera-pagina">
+        <h1 class="titulo">Caja</h1>
+        <div class="en-linea" style="flex-wrap:wrap">
+            <span id="en-vivo" class="en-vivo">Conectando…</span>
+            <a class="btn btn-sec" th:href="@{/caja/cierre}" th:unless="${rolActual == 'MOZO'}">
+                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#lock"/></svg>Cierre de caja</a>
+        </div>
+    </div>
+
+    <div id="zona-caja">
+        <div th:fragment="lista">
+            <section class="panel">
+                <div class="panel-cab">
+                    <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#receipt"/></svg></span>
+                        Cuentas por cobrar</h2>
+                    <span class="contador" th:unless="${cuentas.isEmpty()}"
+                          th:text="${cuentas.size() == 1} ? '1 abierta' : ${cuentas.size()} + ' abiertas'">3 abiertas</span>
+                </div>
+                <div class="comanda-vacia" th:if="${cuentas.isEmpty()}">
+                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#circle-check"/></svg>
+                    <p>No hay cuentas abiertas. Las mesas que pidan aparecerán aquí.</p>
+                </div>
+                <div class="grilla-cuentas" th:unless="${cuentas.isEmpty()}">
+                    <a th:each="c : ${cuentas}" class="cuenta comanda" th:href="@{/caja/pedido/{id}(id=${c.pedido.id})}"
+                       th:attr="data-clave=${c.pedido.id} + '-' + ${c.total}">
+                        <div class="comanda-papel">
+                            <div class="cuenta-cab">
+                                <strong th:text="${c.etiqueta}">Mesa A3</strong>
+                                <svg class="ic" th:if="${c.pedido.tipo.name() == 'LLEVAR'}" aria-label="Para llevar">
+                                    <use href="/img/iconos.svg#shopping-bag"/></svg>
+                            </div>
+                            <div class="cuenta-total num"
+                                 th:text="'S/ ' + ${#numbers.formatDecimal(c.total, 1, 'NONE', 2, 'POINT')}">S/ 45.00</div>
+                            <div class="cuenta-saldo num" th:if="${c.pagado.signum() > 0}"
+                                 th:text="'Falta S/ ' + ${#numbers.formatDecimal(c.saldo, 1, 'NONE', 2, 'POINT')}">Falta S/ 20.00</div>
+                            <div class="cuenta-mozo">
+                                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#user"/></svg>
+                                <th:block th:text="${c.pedido.usuario.nombre}">Carlos</th:block>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-cab">
+                    <h2><span class="panel-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check-check"/></svg></span>
+                        Cobrados hoy</h2>
+                    <span class="contador num" th:unless="${cerrados.isEmpty()}"
+                          th:text="'S/ ' + ${#numbers.formatDecimal(#aggregates.sum(cerrados.![total]), 1, 'NONE', 2, 'POINT')}">S/ 120.00</span>
+                </div>
+                <p class="ayuda" th:if="${cerrados.isEmpty()}">Todavía no hay cobros hoy.</p>
+                <table class="tabla" th:unless="${cerrados.isEmpty()}">
+                    <thead>
+                    <tr><th>Hora</th><th>Pedido</th><th class="der">Total</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="p : ${cerrados}">
+                        <td class="num" th:text="${#temporals.format(p.cerradoEn, 'HH:mm')}">13:45</td>
+                        <td><a th:href="@{/caja/pedido/{id}(id=${p.id})}"
+                               th:text="${p.mesa != null} ? ('Mesa ' + ${p.mesa.codigo}) : (${p.cliente != null} ? ('Llevar · ' + ${p.cliente}) : ('Para llevar #' + ${p.id}))">Mesa A3</a></td>
+                        <td class="der num" th:text="'S/ ' + ${#numbers.formatDecimal(p.total, 1, 'NONE', 2, 'POINT')}">S/ 45.00</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments/layout :: tiempoReal}"></th:block>
+<script th:inline="javascript">
+    const urlLista = /*[[@{/caja/lista}]]*/ '/caja/lista';
+    escucharCambios(['/topic/pedidos'], () => refrescar('#zona-caja', urlLista));
+    refrescarCada(60, '#zona-caja', urlLista);
+</script>
+</body>
+</html>

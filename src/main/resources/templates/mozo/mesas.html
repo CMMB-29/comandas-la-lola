@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Mesas')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appHeader('mesas')}"></header>
+<div th:replace="~{fragments/layout :: mensajes}"></div>
+
+<main>
+    <div class="cabecera-pagina">
+        <div>
+            <h1 class="titulo">Mesas</h1>
+            <div class="leyenda" style="margin-top:12px" aria-hidden="true">
+                <span><i class="l-libre"></i>Libre</span>
+                <span><i class="l-ocupada"></i>Ocupada</span>
+                <span><i class="l-llevar"></i>Para llevar</span>
+                <span><i class="l-listo"></i>Plato listo</span>
+            </div>
+            <p class="ayuda ayuda-deslizar">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#hand-coins"/></svg>
+                Para cobrar, desliza la mesa a un lado.</p>
+        </div>
+        <span id="en-vivo" class="en-vivo">Conectando…</span>
+    </div>
+
+    <div id="zona-mesas" data-vivo>
+        <div th:fragment="lista">
+
+            <!-- Pedidos de la carta pública: por confirmar (al aceptar, pasan a "Para llevar" y van a cocina) -->
+            <section class="panel web-zona" id="pedidos-web" th:unless="${pedidosWeb.isEmpty()}">
+                <div class="zona-cab">
+                    <h2><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#smartphone"/></svg>Pedidos web por confirmar</h2>
+                    <span class="contador" data-web-cuenta th:text="${pedidosWeb.size()} + (${pedidosWeb.size() == 1} ? ' esperando' : ' esperando')">1 esperando</span>
+                </div>
+                <div class="web-lista">
+                    <article class="web-pedido" th:each="w : ${pedidosWeb}" th:attr="data-clave='w' + ${w.id}">
+                        <div class="web-cab">
+                            <strong th:text="${w.cliente}">Juan</strong>
+                            <span class="tag" th:text="${w.esDelivery} ? 'Delivery' : 'Recoge'">Recoge</span>
+                        </div>
+                        <div class="web-datos">
+                            <span>Cel. <a th:href="'tel:' + ${w.telefono}" th:text="${w.telefonoBonito}">987 654 321</a>
+                                · <a th:href="'https://wa.me/' + ${w.telefonoWhatsapp}" target="_blank" rel="noopener">WhatsApp</a></span>
+                            <span th:if="${w.esDelivery}" th:text="'Dirección: ' + ${w.direccionCompleta}">Dirección: Jr. Lima 123</span>
+                            <span th:if="${w.hora != null}" th:text="'Para: ' + ${w.hora}">Para: 1:30 pm</span>
+                            <span th:if="${w.nota != null}" th:text="'Nota: ' + ${w.nota}">Nota: sin cebolla</span>
+                            <span th:text="'Llegó hace ' + ${w.minutos} + ' min · código ' + ${w.codigo}">Llegó hace 2 min</span>
+                        </div>
+                        <ul class="web-lineas">
+                            <li th:each="l : ${w.lineas}" th:text="${l}">1× Sopa de la casa + Milanesa con papas fritas</li>
+                        </ul>
+                        <div class="web-total">
+                            <span th:text="${w.esDelivery} ? 'Total (con delivery)' : 'Total'">Total</span>
+                            <span class="num" th:text="'S/ ' + ${#numbers.formatDecimal(w.total, 1, 'NONE', 2, 'POINT')}">S/ 32.00</span>
+                        </div>
+                        <div class="web-acciones">
+                            <form th:action="@{/caja/web/{id}/aceptar(id=${w.id})}" method="post" style="flex:1">
+                                <button class="btn btn-verde btn-bloque" type="submit">
+                                    <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Aceptar y enviar a cocina</button>
+                            </form>
+                        </div>
+                        <details class="web-rechazar">
+                            <summary>Rechazar…</summary>
+                            <form th:action="@{/caja/web/{id}/rechazar(id=${w.id})}" method="post"
+                                  data-confirmar="El cliente verá que no se pudo tomar su pedido." data-confirmar-accion="Rechazar">
+                                <input type="text" name="motivo" maxlength="150" placeholder="Motivo (ej. se acabó el seco)">
+                                <button class="btn btn-sec btn-peq" type="submit">Rechazar</button>
+                            </form>
+                        </details>
+                    </article>
+                </div>
+            </section>
+
+            <!-- Para llevar: arriba, antes de las mesas (el nombre del cliente se pone dentro del pedido) -->
+            <!-- Ocultar y filtrar por día lo hace el script de abajo (cada celular recuerda lo que eligió) -->
+            <section class="panel" id="llevar">
+                <div class="zona-cab zona-cab-llevar">
+                    <h2>Para llevar</h2>
+                    <span class="contador" th:text="${paraLlevar.isEmpty()} ? 'Ninguno en curso' : (${paraLlevar.size() == 1} ? '1 en curso' : ${paraLlevar.size()} + ' en curso')">2 en curso</span>
+                    <button type="button" class="btn btn-sec btn-peq llevar-ocultar" data-llevar-ocultar
+                            th:unless="${paraLlevar.isEmpty()}" aria-controls="llevar-cuerpo" aria-expanded="true">
+                        <span class="lo-ocultar"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#eye-off"/></svg>Ocultar</span>
+                        <span class="lo-mostrar"><svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#eye"/></svg>Mostrar
+                            <b class="num" th:text="${paraLlevar.size()}">12</b></span>
+                    </button>
+                    <!-- Abre la ventanita del nombre (obligatorio), que está fuera de la lista que se refresca -->
+                    <div class="nuevo-llevar">
+                        <button class="btn btn-peq" type="button" data-nuevo-llevar aria-haspopup="dialog">
+                            <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#plus"/></svg>Nuevo para llevar</button>
+                    </div>
+                </div>
+                <div id="llevar-cuerpo" class="llevar-cuerpo" th:unless="${paraLlevar.isEmpty()}">
+                <!-- Filtro por día (solo si hay pedidos de más de un día) -->
+                <div class="llevar-dias" role="group" aria-label="Ver pedidos para llevar de un día" th:if="${diasLlevar.size() > 1}">
+                    <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#calendar"/></svg>
+                    <button type="button" class="chip" data-dia-filtro="todos" aria-pressed="true">Todos
+                        <b class="num" th:text="${paraLlevar.size()}">12</b></button>
+                    <button type="button" class="chip" th:each="d : ${diasLlevar}" th:classappend="${!d.hoy} ? 'chip-viejo'"
+                            th:attr="data-dia-filtro=${d.fecha}" aria-pressed="false">
+                        <th:block th:text="${d.etiqueta}">Hoy</th:block> <b class="num" th:text="${d.cantidad}">5</b></button>
+                </div>
+                <div class="grilla-mesas">
+                    <div th:each="p : ${paraLlevar}" class="desliza"
+                         th:with="saldo=${pagados.containsKey(p.id) ? p.total.subtract(pagados.get(p.id)) : p.total}"
+                         th:attr="data-dia=${p.diaCreado},data-cobrar-id=${saldo.signum() > 0 ? p.id : null},data-cobrar-nombre=${p.cliente != null ? p.cliente : 'Para llevar #' + p.id}">
+                        <div class="desliza-fondo">
+                            <span class="df-guia" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg>Cobrar <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(saldo, 1, 'NONE', 2, 'POINT')}">S/ 30.00</b></span>
+                            <span class="df-hecho"><span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Cobrada <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(saldo, 1, 'NONE', 2, 'POINT')}">S/ 30.00</b></span>
+                                <button type="button" class="df-deshacer">Deshacer</button></span>
+                            <i class="df-barra" aria-hidden="true"></i>
+                        </div>
+                    <a class="mesa ocupada llevar" draggable="false"
+                       th:classappend="${resumenes.get(p.id) != null} ? 'con-resumen'"
+                       th:href="@{/mozo/pedido/{id}(id=${p.id})}">
+                        <span class="mesa-cab">
+                            <span class="mesa-codigo">
+                                <svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg>
+                                <th:block th:text="${p.cliente != null} ? ${p.cliente} : ('#' + ${p.id})">Juan</th:block>
+                            </span>
+                            <span class="mesa-estado num"
+                                  th:text="'S/ ' + ${#numbers.formatDecimal(p.total, 1, 'NONE', 2, 'POINT')}">S/ 0.00</span>
+                        </span>
+                        <span class="mesa-fecha" th:classappend="${p.deOtroDia} ? 'otro-dia'"
+                              th:title="${p.deOtroDia} ? 'Pedido de otro día, sigue sin cobrar' : 'Hora del pedido'">
+                            <svg class="ic ic-sm" aria-hidden="true"><use th:href="${p.deOtroDia} ? '/img/iconos.svg#calendar' : '/img/iconos.svg#clock'" href="/img/iconos.svg#clock"/></svg>
+                            <th:block th:text="${p.cuandoCreado}">Hoy 1:35 pm</th:block>
+                        </span>
+                        <ul class="mesa-resumen" th:if="${resumenes.get(p.id) != null}">
+                            <li th:each="it, st : ${resumenes.get(p.id)}" th:if="${st.index < 4}"
+                                th:classappend="${it.estado == 'LISTO'} ? 'listo' : (${it.estado == 'ENTREGADO'} ? 'entregado' : '')">
+                                <b class="num" th:text="${it.cantidad} + '×'" th:title="${it.estado == 'LISTO'} ? 'Listo para llevar a la mesa'">1×</b>
+                                <span class="mr-texto" th:text="${it.texto}">Sopa de la casa + Milanesa con papas fritas</span>
+                                <span class="sr-solo" th:if="${it.estado == 'LISTO'}">(listo)</span>
+                            </li>
+                            <li class="mr-mas" th:if="${resumenes.get(p.id).size() > 4}"
+                                th:text="'+ ' + ${resumenes.get(p.id).size() - 4} + ' más'">+ 2 más</li>
+                        </ul>
+                    </a>
+                    </div>
+                </div>
+                </div>
+            </section>
+
+            <section class="panel" th:each="z : ${zonas}">
+                <div class="zona-cab">
+                    <h2 th:text="'Zona ' + ${z.zona}">Zona A</h2>
+                    <span class="contador"
+                          th:text="${z.mesas.?[ocupada].size()} + ' de ' + ${z.mesas.size()} + ' ocupadas'">2 de 10 ocupadas</span>
+                </div>
+                <div class="grilla-mesas">
+                    <th:block th:each="v : ${z.mesas}">
+                        <!-- Ocupada: entra a su pedido -->
+                        <div th:if="${v.ocupada}" class="desliza"
+                             th:with="saldo=${pagados.containsKey(v.pedidoId) ? v.total.subtract(pagados.get(v.pedidoId)) : v.total}"
+                             th:attr="data-cobrar-id=${saldo.signum() > 0 ? v.pedidoId : null},data-cobrar-nombre='Mesa ' + ${v.mesa.codigo}">
+                        <div class="desliza-fondo">
+                            <span class="df-guia" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#wallet"/></svg>Cobrar <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(saldo, 1, 'NONE', 2, 'POINT')}">S/ 30.00</b></span>
+                            <span class="df-hecho"><span><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Cobrada <b class="num" th:text="'S/ ' + ${#numbers.formatDecimal(saldo, 1, 'NONE', 2, 'POINT')}">S/ 30.00</b></span>
+                                <button type="button" class="df-deshacer">Deshacer</button></span>
+                            <i class="df-barra" aria-hidden="true"></i>
+                        </div>
+                        <a class="mesa ocupada" draggable="false"
+                           th:classappend="${resumenes.get(v.pedidoId) != null} ? 'con-resumen'"
+                           th:href="@{/mozo/pedido/{id}(id=${v.pedidoId})}"
+                           th:attr="aria-label='Mesa ' + ${v.mesa.codigo} + ', ocupada', data-clave='o' + ${v.mesa.id}">
+                            <span class="mesa-cab">
+                                <span class="mesa-codigo" th:text="${v.mesa.codigo}">A1</span>
+                                <span class="mesa-estado num"
+                                      th:text="'S/ ' + ${#numbers.formatDecimal(v.total, 1, 'NONE', 2, 'POINT')}">S/ 30.00</span>
+                            </span>
+                            <ul class="mesa-resumen" th:if="${resumenes.get(v.pedidoId) != null}">
+                                <li th:each="it, st : ${resumenes.get(v.pedidoId)}" th:if="${st.index < 4}"
+                                    th:classappend="${it.estado == 'LISTO'} ? 'listo' : (${it.estado == 'ENTREGADO'} ? 'entregado' : '')">
+                                    <b class="num" th:text="${it.cantidad} + '×'" th:title="${it.estado == 'LISTO'} ? 'Listo para llevar a la mesa'">1×</b>
+                                    <span class="mr-texto" th:text="${it.texto}">Sopa de la casa + Milanesa con papas fritas</span>
+                                    <span class="sr-solo" th:if="${it.estado == 'LISTO'}">(listo)</span>
+                                </li>
+                                <li class="mr-mas" th:if="${resumenes.get(v.pedidoId).size() > 4}"
+                                    th:text="'+ ' + ${resumenes.get(v.pedidoId).size() - 4} + ' más'">+ 2 más</li>
+                            </ul>
+                        </a>
+                        </div>
+                        <!-- Libre: la abre -->
+                        <form th:unless="${v.ocupada}" method="post"
+                              th:action="@{/mozo/mesa/{id}/abrir(id=${v.mesa.id})}">
+                            <button type="submit" class="mesa libre"
+                                    th:attr="aria-label='Abrir mesa ' + ${v.mesa.codigo}">
+                                <span class="mesa-codigo" th:text="${v.mesa.codigo}">A2</span>
+                                <span class="mesa-estado">Libre</span>
+                            </button>
+                        </form>
+                    </th:block>
+                </div>
+            </section>
+
+        </div>
+    </div>
+</main>
+
+<form id="form-cobro-rapido" th:action="@{/caja/pedido/0/cobrar-todo}" method="post" hidden data-recargar></form>
+
+<!-- Nuevo para llevar: siempre a nombre de alguien -->
+<dialog class="dialogo dialogo-llevar" id="dialogo-llevar" aria-labelledby="llevar-titulo">
+    <form th:action="@{/mozo/llevar}" method="post">
+        <div class="dialogo-cuerpo">
+            <div class="dialogo-ic"><svg class="ic" aria-hidden="true"><use href="/img/iconos.svg#shopping-bag"/></svg></div>
+            <div class="dialogo-llevar-campos">
+                <h2 id="llevar-titulo">Nuevo para llevar</h2>
+                <p>¿A nombre de quién es? Así se sabe de quién es al entregarlo.</p>
+                <label for="llevar-cliente" class="sr-solo">Nombre del cliente</label>
+                <input id="llevar-cliente" name="cliente" type="text" maxlength="80" autocomplete="off" required
+                       placeholder="Ej. Juan, Sr. Carlos…" enterkeyhint="go">
+            </div>
+        </div>
+        <div class="dialogo-acciones">
+            <button type="button" class="btn btn-sec" data-cerrar-llevar>Cancelar</button>
+            <button type="submit" class="btn">
+                <svg class="ic ic-sm" aria-hidden="true"><use href="/img/iconos.svg#check"/></svg>Crear pedido</button>
+        </div>
+    </form>
+</dialog>
+
+<th:block th:replace="~{fragments/layout :: tiempoReal}"></th:block>
+<script th:inline="javascript">
+    const urlLista = /*[[@{/mozo/mesas/lista}]]*/ '/mozo/mesas/lista';
+    // Cuando llega un pedido web se ve al toque y suena
+    const contarWeb = () => document.querySelectorAll('#zona-mesas .web-pedido').length;
+    escucharCambios(['/topic/pedidos'], () => {
+        const antes = contarWeb();
+        refrescar('#zona-mesas', urlLista).then(() => {
+            if (contarWeb() > antes && typeof sonarAviso === 'function') sonarAviso();
+        });
+    });
+    refrescarCada(60, '#zona-mesas', urlLista);
+</script>
+<script>
+    /* Para llevar: ocultar todos y ver solo los de un día. Cada celular recuerda lo elegido,
+       y se vuelve a aplicar cada vez que la lista se refresca sola. */
+    (function () {
+        const zona = document.getElementById('zona-mesas');
+        if (!zona) return;
+        const K_OCULTO = 'llevar-oculto', K_DIA = 'llevar-dia';
+        const leer = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+        const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* sin almacenamiento */ } };
+
+        function aplicar() {
+            const sec = document.getElementById('llevar');
+            if (!sec) return;
+            const oculto = leer(K_OCULTO) === '1';
+            const chips = [...sec.querySelectorAll('[data-dia-filtro]')];
+            let dia = leer(K_DIA) || 'todos';
+            // Si ese día ya no tiene pedidos (o solo hay un día), se ven todos
+            if (!chips.some(c => c.dataset.diaFiltro === dia)) dia = 'todos';
+            chips.forEach(c => {
+                const si = c.dataset.diaFiltro === dia;
+                c.classList.toggle('si', si);
+                c.setAttribute('aria-pressed', si);
+            });
+            sec.querySelectorAll('.desliza[data-dia]').forEach(t => {
+                t.hidden = dia !== 'todos' && t.dataset.dia !== dia;
+            });
+            sec.classList.toggle('llevar-plegado', oculto);
+            const b = sec.querySelector('[data-llevar-ocultar]');
+            if (b) b.setAttribute('aria-expanded', String(!oculto));
+        }
+
+        // Nuevo para llevar: pide el nombre antes de crear el pedido
+        const dlgLlevar = document.getElementById('dialogo-llevar');
+        document.addEventListener('click', e => {
+            if (e.target.closest('[data-nuevo-llevar]')) {
+                dlgLlevar.querySelector('form').reset();
+                dlgLlevar.showModal();
+                dlgLlevar.querySelector('input[name=cliente]').focus();
+            } else if (e.target.closest('[data-cerrar-llevar]')) {
+                dlgLlevar.close();
+            }
+        });
+        dlgLlevar.querySelector('form').addEventListener('submit', e => {
+            const campo = dlgLlevar.querySelector('input[name=cliente]');
+            campo.value = campo.value.trim();
+            if (!campo.value) { e.preventDefault(); campo.focus(); }
+        });
+
+        document.addEventListener('click', e => {
+            const b = e.target.closest('#llevar [data-llevar-ocultar]');
+            if (b) {
+                guardar(K_OCULTO, leer(K_OCULTO) === '1' ? '0' : '1');
+                aplicar();
+                return;
+            }
+            const c = e.target.closest('#llevar [data-dia-filtro]');
+            if (c) {
+                guardar(K_DIA, c.dataset.diaFiltro);
+                aplicar();
+            }
+        });
+
+        aplicar();
+        // Solo cuando se reemplaza la lista entera (no al cambiar clases), así no se repite sin fin
+        new MutationObserver(aplicar).observe(zona, { childList: true });
+    })();
+</script>
+<script>
+    /* Cobrar deslizando: se arrastra la mesa a un lado y, pasados unos segundos
+       (para poder deshacer), se cobra todo lo que falta. */
+    (function () {
+        const forma = document.getElementById('form-cobro-rapido');
+        if (!forma) return;
+        const UMBRAL = 0.4;      // cuánto hay que arrastrar (parte del ancho de la tarjeta)
+        const ESPERA = 4000;     // tiempo para deshacer
+        const pendientes = new Map();
+        let g = null;            // el arrastre en curso
+
+        const urlDe = id => forma.action.replace('/0/cobrar-todo', '/' + id + '/cobrar-todo');
+        const tarjetaDe = w => w.querySelector(':scope > .mesa');
+
+        function volver(w) {
+            w.classList.remove('arrastrando', 'pasa', 'izq', 'cobrando');
+            w.style.removeProperty('--espera');
+            const t = tarjetaDe(w);
+            if (t) t.style.transform = '';
+        }
+
+        function marcarCobrando(w, dir) {
+            w.classList.add('cobrando');
+            w.classList.toggle('izq', dir < 0);
+            w.style.setProperty('--espera', ESPERA + 'ms');
+            const t = tarjetaDe(w);
+            if (t) t.style.transform = 'translateX(' + (dir * 115) + '%)';
+        }
+
+        document.addEventListener('pointerdown', e => {
+            if (e.button > 0) return;
+            const t = e.target.closest('.desliza[data-cobrar-id] > .mesa');
+            if (!t) return;
+            const w = t.parentElement;
+            if (w.classList.contains('cobrando')) return;
+            g = { w, t, x0: e.clientX, y0: e.clientY, dx: 0, lateral: false, id: e.pointerId, ancho: w.offsetWidth };
+        });
+
+        document.addEventListener('pointermove', e => {
+            if (!g || e.pointerId !== g.id) return;
+            const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+            if (!g.lateral) {
+                if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+                if (Math.abs(dx) <= Math.abs(dy) * 1.2) { g = null; return; }   // es scroll, no cobro
+                g.lateral = true;
+                g.w.classList.add('arrastrando');
+                try { g.t.setPointerCapture(e.pointerId); } catch (_) { /* nada */ }
+            }
+            g.dx = dx;
+            g.w.classList.toggle('izq', dx < 0);
+            g.w.classList.toggle('pasa', Math.abs(dx) > g.ancho * UMBRAL);
+            g.t.style.transform = 'translateX(' + dx + 'px)';
+        });
+
+        function terminar(e, cancelado) {
+            if (!g || e.pointerId !== g.id) return;
+            const { w, t, dx, lateral, ancho } = g;
+            g = null;
+            if (!lateral) return;
+            // Que el arrastre no abra el pedido
+            t._sinClic = true;
+            setTimeout(() => { t._sinClic = false; }, 400);
+            w.classList.remove('arrastrando', 'pasa');
+            if (cancelado || Math.abs(dx) <= ancho * UMBRAL) { volver(w); return; }
+            const id = w.dataset.cobrarId;
+            marcarCobrando(w, dx < 0 ? -1 : 1);
+            pendientes.set(id, {
+                dir: dx < 0 ? -1 : 1,
+                nombre: w.dataset.cobrarNombre,
+                timer: setTimeout(() => enviar(id), ESPERA)
+            });
+        }
+        document.addEventListener('pointerup', e => terminar(e, false));
+        document.addEventListener('pointercancel', e => terminar(e, true));
+
+        document.addEventListener('click', e => {
+            const t = e.target.closest('.desliza > .mesa');
+            if (t && t._sinClic) { e.preventDefault(); e.stopPropagation(); t._sinClic = false; }
+        }, true);
+
+        // Deshacer: la mesa vuelve y no se cobra
+        document.addEventListener('click', e => {
+            const b = e.target.closest('.df-deshacer');
+            if (!b) return;
+            const w = b.closest('.desliza');
+            const p = pendientes.get(w.dataset.cobrarId);
+            if (p) clearTimeout(p.timer);
+            pendientes.delete(w.dataset.cobrarId);
+            volver(w);
+        });
+
+        function enviar(id, saliendo) {
+            const p = pendientes.get(id);
+            if (!p) return;
+            clearTimeout(p.timer);
+            pendientes.delete(id);
+            const cuerpo = new URLSearchParams();
+            forma.querySelectorAll('input[type=hidden]').forEach(i => cuerpo.append(i.name, i.value));
+            const peticion = fetch(urlDe(id), {
+                method: 'POST', credentials: 'same-origin', cache: 'no-store', keepalive: !!saliendo, body: cuerpo
+            });
+            if (saliendo) return;
+            peticion
+                .then(r => r.text().then(texto => ({ r, texto })))
+                .then(({ r, texto }) => {
+                    if (r.redirected) { location.reload(); return; }       // sesión vencida
+                    if (r.ok) {
+                        window.aviso(p.nombre + ' cobrada: S/ ' + Number(texto).toFixed(2) + '. Mesa libre.');
+                        if (window.confeti) setTimeout(window.confeti, 150);
+                    } else {
+                        const w = document.querySelector('.desliza[data-cobrar-id="' + id + '"]');
+                        if (w) volver(w);
+                        window.aviso(texto || 'No se pudo cobrar. Inténtalo otra vez.', 'error');
+                    }
+                    refrescar('#zona-mesas', urlLista);
+                })
+                .catch(() => {
+                    const w = document.querySelector('.desliza[data-cobrar-id="' + id + '"]');
+                    if (w) volver(w);
+                    window.aviso('No hay conexión. No se cobró ' + p.nombre + '.', 'error');
+                });
+        }
+
+        // Si la lista se refresca mientras se espera, la mesa sigue apartada
+        const zona = document.getElementById('zona-mesas');
+        if (zona) new MutationObserver(() => {
+            pendientes.forEach((p, id) => {
+                const w = zona.querySelector('.desliza[data-cobrar-id="' + id + '"]');
+                if (w && !w.classList.contains('cobrando')) {
+                    w.classList.add('sin-anim');
+                    marcarCobrando(w, p.dir);
+                    w.style.setProperty('--espera', '0ms');
+                    requestAnimationFrame(() => w.classList.remove('sin-anim'));
+                }
+            });
+        }).observe(zona, { childList: true, subtree: true });
+
+        // Si se sale de la pantalla antes de tiempo, se cobra igual
+        window.addEventListener('pagehide', () => { [...pendientes.keys()].forEach(id => enviar(id, true)); });
+    })();
+</script>
+</body>
+</html>
